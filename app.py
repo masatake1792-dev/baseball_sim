@@ -1,0 +1,400 @@
+import html
+import json
+import os
+import random
+import re
+import streamlit as st
+from google import genai
+from google.genai import types
+from pydantic import BaseModel
+
+
+class NewsArticle(BaseModel):
+    headline: str = ""
+    media: str = ""
+    comments: list[str] = []
+
+
+class TurnResult(BaseModel):
+    story: str
+    new_character_name: str = ""
+    new_character_desc: str = ""
+    is_baseball_action: bool = False
+    news_article: NewsArticle = NewsArticle()
+
+
+def format_novel_html(text: str) -> str:
+    text = text.replace("\r\n", "\n").strip()
+    parts = re.split(r"(「[^」]*」)", text)
+    html_blocks = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if part.startswith("「") and part.endswith("」"):
+            dialogue = re.sub(r"\s*\n\s*", "", part)
+            html_blocks.append(f'<div style="margin: 14px 0; color: #ffffff; font-weight: 500;">{html.escape(dialogue)}</div>')
+        else:
+            narrative = re.sub(r"\s*\n\s*", "", part)
+            sentences = re.split(r"(?<=[。！？])", narrative)
+            lines = [html.escape(s.strip()) for s in sentences if s.strip()]
+            if lines:
+                inner = "".join([f'<div style="margin: 2px 0;">{line}</div>' for line in lines])
+                html_blocks.append(f'<div style="margin: 4px 0;">{inner}</div>')
+    return "".join(html_blocks)
+
+
+st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide")
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #0e1117;
+    color: #f3f4f6;
+}
+label, .stTextInput label, .stSelectbox label, .stTextArea label, .stChatInput label {
+    color: #e5e7eb !important;
+    font-weight: 600 !important;
+    font-size: 15px !important;
+}
+input, textarea, [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {
+    background-color: #1f2937 !important;
+    color: #ffffff !important;
+    border-color: #4b5563 !important;
+}
+textarea, input {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+[data-baseweb="select"] span, [data-baseweb="select"] div {
+    color: #ffffff !important;
+}
+ul[role="listbox"] {
+    background-color: #1f2937 !important;
+}
+ul[role="listbox"] li {
+    color: #ffffff !important;
+}
+[data-testid="stMetricLabel"] p {
+    color: #9ca3af !important;
+}
+[data-testid="stMetricValue"] div {
+    color: #ffffff !important;
+}
+button[data-baseweb="tab"] p {
+    color: #e5e7eb !important;
+}
+.hero-banner {
+    background: linear-gradient(135deg, #0d2b45 0%, #1d4e89 50%, #0a192f 100%);
+    padding: 22px 28px;
+    border-radius: 14px;
+    border-left: 6px solid #f59e0b;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+}
+.hero-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0;
+    letter-spacing: 1px;
+}
+.hero-sub {
+    font-size: 14px;
+    color: #93c5fd;
+    margin-top: 6px;
+}
+.news-ticker {
+    background-color: #1c2128;
+    border: 1px solid #ef4444;
+    border-left: 6px solid #ef4444;
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    color: #ffffff;
+}
+.ticker-badge {
+    background-color: #ef4444;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    margin-right: 8px;
+}
+.card-box {
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    color: #e6edf3;
+}
+.article-card {
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-top: 3px solid #ef4444;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+.article-media {
+    font-size: 11px;
+    color: #9ca3af;
+    margin-bottom: 4px;
+}
+.article-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 10px;
+    line-height: 1.4;
+}
+.comment-item {
+    background-color: #0d1117;
+    border-left: 3px solid #1d9bf0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    margin-top: 6px;
+    font-size: 13px;
+    color: #e5e7eb;
+    line-height: 1.5;
+}
+.char-badge {
+    display: inline-block;
+    background-color: #238636;
+    color: white;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: bold;
+    margin-right: 6px;
+}
+.log-user {
+    color: #fbbf24;
+    font-weight: bold;
+    margin-top: 14px;
+    margin-bottom: 6px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+if "init" not in st.session_state:
+    st.session_state.init = True
+    st.session_state.phase = "profile"
+    st.session_state.turn = 1
+    st.session_state.profile = {
+        "name": "",
+        "num": random.randint(1, 69),
+        "pos": "投手",
+        "team": "",
+        "draft": "",
+        "bio": "",
+    }
+    st.session_state.logs = []
+    st.session_state.characters = {}
+    st.session_state.articles = []
+
+
+def generate_turn(profile: dict, action: str, recent_logs: list, characters: dict) -> TurnResult:
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY が設定されていません。")
+    client = genai.Client(api_key=api_key)
+
+    history_text = "\n".join([f"{r}: {re.sub(r'<[^>]+>', ' ', t)}" for r, t in recent_logs[-6:]])
+    char_text = "\n".join([f"- {k}: {v}" for k, v in characters.items()]) if characters else "なし"
+
+    prompt = f"""
+あなたはプロ野球ルーキー1年目（ターン無制限）の青春・スポーツ小説およびネットニュース生成エンジンです。
+
+【主人公プロフィール】
+名前: {profile['name'] or 'ルーキー'}（背番号#{profile['num']}）
+ポジション: {profile['pos']}
+所属球団: {profile['team'] or '未定'}
+ドラフト: {profile['draft'] or '未定'}
+経歴・特徴: {profile['bio'] or 'なし'}
+
+【既出の登場人物】
+{char_text}
+
+【これまでの流れ】
+{history_text}
+
+【今回のプレイヤー行動】
+{action}
+
+【厳守ルール】
+- story: 必ず250〜330字程度（300字前後を目安）にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
+- new_character_name / new_character_desc: 新しい人物が出た場合のみ名前と短い設定。不要なら空文字。
+- is_baseball_action: 今回の行動が「練習・試合・キャンプ・ブルペン・打撃・取材・会見・契約・ファン対応・チームメイトや首脳陣との野球関連の交流」など野球に少しでも関係する行動であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
+- news_article: is_baseball_action が true の場合は必ず生成すること！
+  - headline: Yahoo!ニュースやスポーツ紙のネット記事風のキャッチーな見出し（例：「【{profile['team'] or '球団'}】{profile['draft'] or '新人'}・{profile['name'] or 'ルーキー'}が圧巻の投球！首脳陣も熱視線」）
+  - media: 架空のスポーツメディア名（例：スポニチ風、Full-Count風、ベースボール速報など自然な媒体名）
+  - comments: 記事のコメント欄（ヤフコメ・SNS風）のリアルな反応を必ず3〜4件生成する。期待の声、他球団ファンの警戒、少し辛口な指摘などバリエーションを出す（例：「高卒でこの落ち着きは大物の予感」「まだキャンプだけど期待しかない」）。
+"""
+
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=TurnResult,
+            temperature=0.85,
+            max_output_tokens=900,
+        ),
+    )
+    result = TurnResult.model_validate(json.loads(response.text))
+    result.story = format_novel_html(result.story)
+    return result
+
+
+if st.session_state.phase == "profile":
+    st.markdown("""
+    <div class="hero-banner">
+        <div class="hero-title">PRO BASEBALL ROOKIE SIMULATOR</div>
+        <div class="hero-sub">ルーキーイヤー1年間を生き抜くプロ野球選手体験シミュレーション</div>
+    </div>
+    """, unsafe_allow_html=True)
+    with st.container():
+        c1, c2 = st.columns(2)
+        with c1:
+            name = st.text_input("選手名", st.session_state.profile.get("name", ""))
+            pos = st.selectbox("ポジション", ["投手", "捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手"])
+        with c2:
+            team = st.text_input("所属球団", st.session_state.profile.get("team", ""))
+            draft = st.text_input("ドラフト順位", st.session_state.profile.get("draft", ""))
+        bio = st.text_area("経歴・プレースタイル・背景", st.session_state.profile.get("bio", ""))
+        if st.button("ルーキーシーズンを開始する", type="primary", use_container_width=True):
+            name_val = name.strip() or "ルーキー"
+            team_val = team.strip() or "球団"
+            draft_val = draft.strip() or "新人"
+            st.session_state.profile.update({"name": name_val, "pos": pos, "team": team_val, "draft": draft_val, "bio": bio})
+            opening = format_novel_html(f"【入団会見】{team_val}に{draft_val}で入団した{name_val}（{pos}）のルーキー1年目が始まった。")
+            st.session_state.logs.append(("sys", opening))
+            st.session_state.articles.insert(0, {
+                "headline": f"【{team_val}】{draft_val}・{name_val}（{pos}）が入団会見「1年目から一軍の戦力になる」",
+                "media": "プロ野球速報ネット",
+                "comments": [
+                    f"受け答えが堂々としていて好感持てる。{team_val}の未来を背負ってほしい！",
+                    f"{draft_val}からどこまで這い上がれるか楽しみだな。",
+                    "まずは怪我なくキャンプを乗り切ってくれ。"
+                ]
+            })
+            st.session_state.phase = "play"
+            st.rerun()
+    st.stop()
+
+p = st.session_state.profile
+name_disp = p.get("name") or "ルーキー"
+num_disp = p.get("num", 1)
+team_disp = p.get("team") or "球団"
+pos_disp = p.get("pos", "投手")
+draft_disp = p.get("draft") or "新人"
+bio_disp = p.get("bio", "")
+
+st.markdown(f"""
+<div class="hero-banner">
+    <div class="hero-title">{html.escape(name_disp)} <span style="font-size:18px; color:#fbbf24;">#{num_disp}</span></div>
+    <div class="hero-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ ルーキー1年目（ターン無制限）</div>
+</div>
+""", unsafe_allow_html=True)
+
+if st.session_state.articles:
+    latest = st.session_state.articles[0]
+    st.markdown(f"""
+    <div class="news-ticker">
+        <span class="ticker-badge">BREAKING NEWS</span>
+        <strong>{html.escape(latest['headline'])}</strong>
+        <span style="color:#9ca3af; font-size:12px; margin-left:8px;">（💬 {len(latest['comments'])}件のコメント）</span>
+    </div>
+    """, unsafe_allow_html=True)
+
+st.metric("経過ターン", f"{st.session_state.turn} ターン")
+st.divider()
+
+col_left, col_right = st.columns([1.45, 1.15])
+
+with col_left:
+    st.subheader("ストーリー・行動ログ")
+    log_box = st.container(height=480)
+    with log_box:
+        for role, text in st.session_state.logs:
+            if role == "user":
+                st.markdown(f'<div class="log-user">▶ {html.escape(text)}</div>', unsafe_allow_html=True)
+            else:
+                st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.7; margin-bottom:14px;">{text}</div>')
+
+    action = st.chat_input("行動を入力（例：ブルペンで投げ込む、打撃練習をする、同期と話す、監督にアピールする）")
+    if action:
+        st.session_state.logs.append(("user", action))
+        st.session_state.turn += 1
+        try:
+            with st.spinner("物語とネットの反応を生成中..."):
+                res = generate_turn(p, action, st.session_state.logs, st.session_state.characters)
+            st.session_state.logs.append(("sys", res.story))
+            if res.new_character_name and res.new_character_desc:
+                st.session_state.characters[res.new_character_name] = res.new_character_desc
+            if res.is_baseball_action and res.news_article.headline:
+                st.session_state.articles.insert(0, {
+                    "headline": res.news_article.headline,
+                    "media": res.news_article.media or "スポーツネット速報",
+                    "comments": res.news_article.comments or ["注目が集まっている。"]
+                })
+        except Exception as e:
+            st.session_state.logs.append(("sys", f"生成エラー: {html.escape(str(e))}"))
+        st.rerun()
+
+with col_right:
+    tab1, tab2 = st.tabs(["📰 ネットニュース & コメント", "👥 登場人物 & メモ"])
+
+    with tab1:
+        news_box = st.container(height=530)
+        with news_box:
+            if not st.session_state.articles:
+                st.info("野球に関する行動をとると、ここにネットニュースとコメント欄が表示されます。")
+            else:
+                for idx, art in enumerate(st.session_state.articles):
+                    comments_html = "".join([
+                        f'<div class="comment-item">💬 {html.escape(c)}</div>'
+                        for c in art["comments"]
+                    ])
+                    new_tag = '<span style="background:#ef4444; color:white; font-size:10px; padding:2px 6px; border-radius:4px; margin-right:6px;">NEW</span>' if idx == 0 else ""
+                    st.markdown(f"""
+                    <div class="article-card">
+                        <div class="article-media">{new_tag}{html.escape(art['media'])}</div>
+                        <div class="article-title">{html.escape(art['headline'])}</div>
+                        <div style="font-size:12px; color:#93c5fd; margin-bottom:4px;">ユーザーコメント（{len(art['comments'])}件）</div>
+                        {comments_html}
+                    </div>
+                    """, unsafe_allow_html=True)
+
+    with tab2:
+        if not st.session_state.characters:
+            st.info("チャットで「同期と話す」「監督と話す」「記者に取材される」などと入力すると人物が登場します。")
+        else:
+            for char_name, desc in st.session_state.characters.items():
+                st.markdown(f"""
+                <div class="card-box">
+                    <span class="char-badge">登場済</span> <strong>{html.escape(char_name)}</strong>
+                    <div style="font-size:13px; color:#9ca3af; margin-top:6px;">{html.escape(desc)}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.write("**プロフィールメモ**")
+        st.caption(bio_disp or "未記入")
+        if st.button("1年目を終了して総括を見る"):
+            st.session_state.phase = "end"
+            st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
+
+if st.session_state.phase == "end":
+    st.balloons()
+    st.header(f"{name_disp} ルーキー1年目 シーズン終了")
+    st.write(f"経過ターン：{st.session_state.turn} ターン")
+    if st.button("新しい選手で始める"):
+        for k in list(st.session_state.keys()):
+            del st.session_state[k]
+        st.rerun()
