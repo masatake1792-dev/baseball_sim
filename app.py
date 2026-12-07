@@ -3,6 +3,7 @@ import html
 import json
 import os
 import re
+import time
 import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
@@ -205,7 +206,14 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
-STORAGE_KEY = "rookie_sim_autosave_v13"
+STORAGE_KEY = "rookie_sim_autosave_v14"
+
+FALLBACK_MODELS = [
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+]
 
 
 def to_circled_badge(n: int) -> str:
@@ -446,6 +454,7 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.pending_clear_ls = clear_storage
     st.session_state.ls_status_msg = notice
     st.session_state.celebrated_bday_2027 = False
+    st.session_state.active_model = FALLBACK_MODELS[0]
     st.session_state.profile = {
         "name": "",
         "num": "",
@@ -976,6 +985,7 @@ if "init" not in st.session_state:
     st.session_state.pending_clear_ls = False
     st.session_state.ls_status_msg = ""
     st.session_state.celebrated_bday_2027 = False
+    st.session_state.active_model = FALLBACK_MODELS[0]
     st.session_state.profile = {
         "name": "",
         "num": "",
@@ -1159,19 +1169,38 @@ def generate_turn(
   - comments: 実際のXの野球タイムラインや引用RPのような短文ポストを4〜5件生成する。肯定一辺倒にせず、辛口批判・懐疑派・冷笑・大喜利・他球団ファンの煽り・ポジション争いの懸念・指標やフォームへのマニアックなツッコミを混ぜ、口語やネットスラング（草、w、定期、素材型すぎる、二軍で漬けろ等）を自然に使うこと。
 """
 
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=TurnResult,
-            temperature=0.85,
-            max_output_tokens=1300,
-        ),
-    )
-    result = TurnResult.model_validate(json.loads(response.text))
-    result.story = format_novel_html(result.story)
-    return result
+    last_err = None
+    for model_name in FALLBACK_MODELS:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=TurnResult,
+                        temperature=0.85,
+                        max_output_tokens=1300,
+                    ),
+                )
+                result = TurnResult.model_validate(json.loads(response.text))
+                result.story = format_novel_html(result.story)
+                st.session_state.active_model = model_name
+                return result
+            except Exception as e:
+                last_err = e
+                err_str = str(e)
+                is_transient = any(
+                    k in err_str
+                    for k in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "overloaded", "quota")
+                )
+                if is_transient:
+                    if attempt == 0:
+                        time.sleep(2.0)
+                        continue
+                    break
+                raise
+    raise last_err
 
 
 def render_bottom_tabs(current_tab: str, unread_mail: int, unread_sns: int):
@@ -1628,6 +1657,17 @@ elif active_tab == "info":
 
     if st.button("⛶ 全画面表示を試す", use_container_width=True):
         request_fullscreen_js()
+
+    used_model = st.session_state.get("active_model", FALLBACK_MODELS[0])
+    st.markdown(f"""
+    <div class="light-card">
+        <strong>🤖 使用AIモデル（自動切り替え対応）</strong>
+        <div style="font-size:12px; color:#64748b; margin-top:4px;">
+            混雑（503）や回数制限（429）が発生した場合、自動的に別モデルへ切り替えて会話を継続します。<br>
+            直近の応答モデル：<strong>{html.escape(used_model)}</strong>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
     st.markdown('<div class="light-card"><strong>🔄 やり直し・セーブ削除</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">やり直すと現在のデータ（自動保存含む）は消去されます。</div></div>', unsafe_allow_html=True)
     c_r1, c_r2 = st.columns(2)
