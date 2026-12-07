@@ -37,19 +37,19 @@ FIXED_TURNS = {
     1: {
         "date": "2027-01-10",
         "action": "抱負を述べる",
-        "placeholder": "例：1年目から開幕一軍を勝ち取り、新人王を狙います！",
+        "placeholder": "例：1年目から開幕一軍を勝ち取り、\n新人王を狙います！",
         "hint": "1ターン目（固定）：入団会見で報道陣に向けて抱負を述べます。",
     },
     2: {
         "date": "2027-01-18",
         "action": "同期と話す",
-        "placeholder": "例：一緒に一軍に上がろうと声をかける、ライバル心を燃やす",
+        "placeholder": "例：一緒に一軍に上がろうと声をかける、\nライバル心を燃やす",
         "hint": "2ターン目（固定）：新人合同自主トレの合間に同期入団の選手と話します。",
     },
     3: {
         "date": "2027-01-28",
         "action": "監督にあいさつに行く",
-        "placeholder": "例：キャンプでのアピールを誓う、自分の武器を伝える",
+        "placeholder": "例：キャンプでのアピールを誓う、\n自分の武器を伝える",
         "hint": "3ターン目（固定）：2月1日の春季キャンプインを前に監督へあいさつに行きます。",
     },
 }
@@ -661,6 +661,7 @@ ul[role="listbox"] li {
     font-size: 14px;
     line-height: 1.6;
     font-weight: 500;
+    white-space: pre-line;
     box-shadow: 0 1px 4px rgba(30, 41, 59, 0.06);
 }
 .light-card {
@@ -1237,14 +1238,27 @@ if active_tab == "story":
         st.caption(ft["hint"])
         with st.form(f"fixed_action_form_{current_turn}", clear_on_submit=True):
             fixed_act = st.text_input(f"{current_turn}ターン目の行動（固定）", value=ft["action"], disabled=True)
-            detail_input = st.text_input("一言・行動の補足（任意）", placeholder=ft["placeholder"])
+            detail_input = st.text_area(
+                "一言・行動の補足（任意・改行可）",
+                placeholder=ft["placeholder"],
+                height=80,
+            )
             submitted = st.form_submit_button(ft["action"], type="primary", use_container_width=True)
             if submitted:
-                detail = f"（内容：「{detail_input.strip()}」）" if detail_input.strip() else ""
+                detail = f"\n（内容：「{detail_input.strip()}」）" if detail_input.strip() else ""
                 action = f"{fixed_act}{detail}"
     else:
-        st.caption("日付は自動では進みません。進みたいときは「3月26日までスキップ」のようにチャットで日付を指定してください。")
-        action = st.chat_input("このターンの行動を追加...（例：3月26日までスキップ）")
+        st.caption("日付は自動では進みません。進みたいときは「3月26日までスキップ」のように入力してください（Enterで改行できます）。")
+        with st.form(f"free_action_form_{current_turn}", clear_on_submit=True):
+            free_input = st.text_area(
+                "このターンの行動を追加",
+                placeholder="行動やセリフを入力（改行OK）\n例：ブルペンで投げ込む\n例：3月26日までスキップ",
+                height=86,
+                label_visibility="collapsed",
+            )
+            submitted_free = st.form_submit_button("送信する", type="primary", use_container_width=True)
+            if submitted_free and free_input.strip():
+                action = free_input.strip()
 
     if action:
         skip_target = None if current_turn in FIXED_TURNS else parse_skip_date(action, current_date_str)
@@ -1262,7 +1276,7 @@ if active_tab == "story":
         story_date_str = next_date_str if skip_target or current_turn in FIXED_TURNS else current_date_str
 
         if skip_target:
-            dated_action = f"【{format_date_jp(current_date_str)} → {format_date_jp(skip_target)}】{action}"
+            dated_action = f"【{format_date_jp(current_date_str)} → {format_date_jp(skip_target)}】\n{action}"
         else:
             dated_action = action
 
@@ -1388,7 +1402,7 @@ elif active_tab == "cal":
 
     st.markdown(render_month_calendar_html(2027, view_m, current_date_str), unsafe_allow_html=True)
 
-    st.caption(f"現在日：{format_date_jp(current_date_str)}（黄色枠）。日付は自動進行せず、ストーリーチャットで「3月26日までスキップ」のように指定すると進みます。")
+    st.caption(f"現在日：{format_date_jp(current_date_str)}（黄色枠）。日付は自動進行せず、ストーリー欄で「3月26日までスキップ」のように指定すると進みます。")
 
     st.markdown('<div class="light-card"><strong>2027年 主な行事一覧</strong></div>', unsafe_allow_html=True)
     for ev_d_str, ev_title in NPB_2027_EVENTS:
