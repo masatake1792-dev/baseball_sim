@@ -1,7 +1,6 @@
 import html
 import json
 import os
-import random
 import re
 import streamlit as st
 from google import genai
@@ -186,7 +185,7 @@ if "init" not in st.session_state:
     st.session_state.turn = 1
     st.session_state.profile = {
         "name": "",
-        "num": random.randint(1, 69),
+        "num": "",
         "pos": "投手",
         "team": "",
         "draft": "",
@@ -205,12 +204,17 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
 
     history_text = "\n".join([f"{r}: {re.sub(r'<[^>]+>', ' ', t)}" for r, t in recent_logs[-6:]])
     char_text = "\n".join([f"- {k}: {v}" for k, v in characters.items()]) if characters else "なし"
+    num_label = f"#{profile['num']}" if profile.get("num") else "未定"
 
     prompt = f"""
 あなたはプロ野球ルーキー1年目（ターン無制限）の青春・スポーツ小説およびネットニュース生成エンジンです。
 
+【完全架空化の絶対ルール】
+- 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球団名、リーグ名、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
+- 実在のプロ野球選手、実在の監督・コーチ、実在の球団名・球場名・メディア名は一切登場させないこと。
+
 【主人公プロフィール】
-名前: {profile['name'] or 'ルーキー'}（背番号#{profile['num']}）
+名前: {profile['name'] or 'ルーキー'}（背番号: {num_label}）
 ポジション: {profile['pos']}
 所属球団: {profile['team'] or '未定'}
 ドラフト: {profile['draft'] or '未定'}
@@ -227,12 +231,12 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
 
 【厳守ルール】
 - story: 必ず250〜330字程度（300字前後を目安）にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
-- new_character_name / new_character_desc: 新しい人物が出た場合のみ名前と短い設定。不要なら空文字。
+- new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定。不要なら空文字。
 - is_baseball_action: 今回の行動が「練習・試合・キャンプ・ブルペン・打撃・取材・会見・契約・ファン対応・チームメイトや首脳陣との野球関連の交流」など野球に少しでも関係する行動であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
 - news_article: is_baseball_action が true の場合は必ず生成すること！
-  - headline: Yahoo!ニュースやスポーツ紙のネット記事風のキャッチーな見出し（例：「【{profile['team'] or '球団'}】{profile['draft'] or '新人'}・{profile['name'] or 'ルーキー'}が圧巻の投球！首脳陣も熱視線」）
-  - media: 架空のスポーツメディア名（例：スポニチ風、Full-Count風、ベースボール速報など自然な媒体名）
-  - comments: 記事のコメント欄（ヤフコメ・SNS風）のリアルな反応を必ず3〜4件生成する。期待の声、他球団ファンの警戒、少し辛口な指摘などバリエーションを出す（例：「高卒でこの落ち着きは大物の予感」「まだキャンプだけど期待しかない」）。
+  - headline: 架空のスポーツニュース風のキャッチーな見出し（架空の球団名・架空の人物名・主人公の名前や背番号を使う）
+  - media: 完全に架空のスポーツメディア名（例：東都スポーツWeb、パシフィック野球通信、グラウンド速報など）
+  - comments: 記事のコメント欄（ネット掲示板・SNS風）のリアルな反応を必ず3〜4件生成する。実在の選手や実在の球団は一切出さないこと。
 """
 
     response = client.models.generate_content(
@@ -261,6 +265,7 @@ if st.session_state.phase == "profile":
         c1, c2 = st.columns(2)
         with c1:
             name = st.text_input("選手名", st.session_state.profile.get("name", ""))
+            num = st.text_input("背番号", st.session_state.profile.get("num", ""), placeholder="例：18")
             pos = st.selectbox("ポジション", ["投手", "捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手"])
         with c2:
             team = st.text_input("所属球団", st.session_state.profile.get("team", ""))
@@ -268,14 +273,23 @@ if st.session_state.phase == "profile":
         bio = st.text_area("経歴・プレースタイル・背景", st.session_state.profile.get("bio", ""))
         if st.button("ルーキーシーズンを開始する", type="primary", use_container_width=True):
             name_val = name.strip() or "ルーキー"
-            team_val = team.strip() or "球団"
+            num_val = num.strip()
+            team_val = team.strip() or "架空球団"
             draft_val = draft.strip() or "新人"
-            st.session_state.profile.update({"name": name_val, "pos": pos, "team": team_val, "draft": draft_val, "bio": bio})
-            opening = format_novel_html(f"【入団会見】{team_val}に{draft_val}で入団した{name_val}（{pos}）のルーキー1年目が始まった。")
+            st.session_state.profile.update({
+                "name": name_val,
+                "num": num_val,
+                "pos": pos,
+                "team": team_val,
+                "draft": draft_val,
+                "bio": bio,
+            })
+            num_text = f"（背番号#{num_val}）" if num_val else ""
+            opening = format_novel_html(f"【入団会見】{team_val}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。")
             st.session_state.logs.append(("sys", opening))
             st.session_state.articles.insert(0, {
-                "headline": f"【{team_val}】{draft_val}・{name_val}（{pos}）が入団会見「1年目から一軍の戦力になる」",
-                "media": "プロ野球速報ネット",
+                "headline": f"【{team_val}】{draft_val}・{name_val}{num_text}（{pos}）が入団会見「1年目から一軍の戦力になる」",
+                "media": "グラウンド速報ネット",
                 "comments": [
                     f"受け答えが堂々としていて好感持てる。{team_val}の未来を背負ってほしい！",
                     f"{draft_val}からどこまで這い上がれるか楽しみだな。",
@@ -288,15 +302,16 @@ if st.session_state.phase == "profile":
 
 p = st.session_state.profile
 name_disp = p.get("name") or "ルーキー"
-num_disp = p.get("num", 1)
-team_disp = p.get("team") or "球団"
+num_disp = p.get("num", "")
+team_disp = p.get("team") or "架空球団"
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 bio_disp = p.get("bio", "")
+num_badge = f'<span style="font-size:18px; color:#fbbf24;">#{html.escape(str(num_disp))}</span>' if num_disp else ""
 
 st.markdown(f"""
 <div class="hero-banner">
-    <div class="hero-title">{html.escape(name_disp)} <span style="font-size:18px; color:#fbbf24;">#{num_disp}</span></div>
+    <div class="hero-title">{html.escape(name_disp)} {num_badge}</div>
     <div class="hero-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ ルーキー1年目（ターン無制限）</div>
 </div>
 """, unsafe_allow_html=True)
@@ -339,7 +354,7 @@ with col_left:
             if res.is_baseball_action and res.news_article.headline:
                 st.session_state.articles.insert(0, {
                     "headline": res.news_article.headline,
-                    "media": res.news_article.media or "スポーツネット速報",
+                    "media": res.news_article.media or "グラウンド速報",
                     "comments": res.news_article.comments or ["注目が集まっている。"]
                 })
         except Exception as e:
