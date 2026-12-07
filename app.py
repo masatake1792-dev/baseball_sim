@@ -206,13 +206,12 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
-STORAGE_KEY = "rookie_sim_autosave_v14"
+STORAGE_KEY = "rookie_sim_autosave_v15"
 
 FALLBACK_MODELS = [
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
 ]
 
 
@@ -380,7 +379,7 @@ def clear_local_storage():
         """
         <script>
         try {
-            for (let i = 2; i <= 15; i++) {
+            for (let i = 2; i <= 16; i++) {
                 window.localStorage.removeItem("rookie_sim_autosave_v" + i);
             }
         } catch (e) {}
@@ -1190,6 +1189,8 @@ def generate_turn(
             except Exception as e:
                 last_err = e
                 err_str = str(e)
+                if "404" in err_str or "NOT_FOUND" in err_str:
+                    break
                 is_transient = any(
                     k in err_str
                     for k in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "overloaded", "quota")
