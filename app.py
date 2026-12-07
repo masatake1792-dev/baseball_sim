@@ -33,6 +33,62 @@ class TurnResult(BaseModel):
     incoming_mail: IncomingMail = IncomingMail()
 
 
+PREFECTURES = [
+    "北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県",
+    "茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県",
+    "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県", "岐阜県",
+    "静岡県", "愛知県", "三重県", "滋賀県", "京都府", "大阪府", "兵庫県",
+    "奈良県", "和歌山県", "鳥取県", "島根県", "岡山県", "広島県", "山口県",
+    "徳島県", "香川県", "愛媛県", "高知県", "福岡県", "佐賀県", "長崎県",
+    "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県",
+]
+
+ORIGIN_CATEGORIES = ["高卒", "大卒", "独立リーグ", "社会人"]
+
+BEST_RECORDS_BY_ORIGIN = {
+    "高卒": [
+        "県大会敗退",
+        "甲子園出場",
+        "甲子園ベスト4",
+        "甲子園準優勝",
+        "甲子園優勝",
+    ],
+    "大卒": [
+        "予選敗退",
+        "全国大会出場",
+        "全国大会ベスト4",
+        "全国大会準優勝",
+        "全国大会優勝",
+    ],
+    "社会人": [
+        "予選敗退",
+        "全国大会出場",
+        "全国大会ベスト4",
+        "全国大会準優勝",
+        "全国大会優勝",
+    ],
+    "独立リーグ": [
+        "リーグ戦敗退",
+        "地区優勝",
+        "独立リーグ日本一",
+    ],
+}
+
+DAYS_IN_MONTH_2027 = {
+    1: 31,
+    2: 28,
+    3: 31,
+    4: 30,
+    5: 31,
+    6: 30,
+    7: 31,
+    8: 31,
+    9: 30,
+    10: 31,
+    11: 30,
+    12: 31,
+}
+
 TEAMS_DATA = {
     "レパーズ": {
         "league": "レッドリーグ",
@@ -157,6 +213,29 @@ def to_circled_badge(n: int) -> str:
     return CIRCLED_DIGITS.get(n, f"({n})")
 
 
+def get_birthday_date_2027(profile: dict) -> date:
+    b_month = int(profile.get("birth_month", 4))
+    max_d = DAYS_IN_MONTH_2027.get(b_month, 30)
+    b_day = min(int(profile.get("birth_day", 1)), max_d)
+    return date(2027, b_month, b_day)
+
+
+def get_birthday_label(profile: dict) -> str:
+    b_month = int(profile.get("birth_month", 4))
+    b_day = int(profile.get("birth_day", 1))
+    return f"{b_month}月{b_day}日"
+
+
+def get_entry_age_2027(origin: str) -> int:
+    if origin == "高卒":
+        return 18
+    if origin == "大卒":
+        return 22
+    if origin == "社会人":
+        return 24
+    return 21
+
+
 def extract_log_plain_text(payload) -> str:
     if isinstance(payload, tuple):
         if len(payload) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(payload[0])):
@@ -231,7 +310,7 @@ def parse_skip_date(action_text: str, current_date_str: str) -> str | None:
     return None
 
 
-def get_events_between(start_date_str: str, end_date_str: str) -> list[str]:
+def get_events_between(start_date_str: str, end_date_str: str, bday_str: str = "") -> list[str]:
     s = date.fromisoformat(start_date_str)
     e = date.fromisoformat(end_date_str)
     matched = []
@@ -239,6 +318,10 @@ def get_events_between(start_date_str: str, end_date_str: str) -> list[str]:
         ev_d = date.fromisoformat(ev_date_str)
         if s < ev_d <= e:
             matched.append(f"{format_date_jp(ev_date_str)}：{ev_name}")
+    if bday_str:
+        b_d = date.fromisoformat(bday_str)
+        if s < b_d <= e:
+            matched.append(f"{format_date_jp(bday_str)}：主人公の誕生日")
     return matched
 
 
@@ -274,6 +357,7 @@ def export_save_json() -> str:
         "articles": st.session_state.get("articles", []),
         "mails": st.session_state.get("mails", []),
         "unread_sns": st.session_state.get("unread_sns", 0),
+        "celebrated_bday_2027": st.session_state.get("celebrated_bday_2027", False),
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -288,7 +372,13 @@ def apply_save_data(data: dict) -> bool:
         st.session_state.turn = int(data.get("turn", 1))
         st.session_state.game_date = data.get("game_date", "2027-01-10")
         st.session_state.cal_month = date.fromisoformat(st.session_state.game_date).month
-        st.session_state.profile = data.get("profile", {})
+        prof = data.get("profile", {})
+        prof.setdefault("birthplace", PREFECTURES[12])
+        prof.setdefault("origin", "高卒")
+        prof.setdefault("best_record", "甲子園出場")
+        prof.setdefault("birth_month", 4)
+        prof.setdefault("birth_day", 1)
+        st.session_state.profile = prof
         loaded_logs = []
         for item in data.get("logs", []):
             if isinstance(item, (list, tuple)) and len(item) == 2:
@@ -306,6 +396,7 @@ def apply_save_data(data: dict) -> bool:
                 loaded_mails.append(m)
         st.session_state.mails = loaded_mails
         st.session_state.unread_sns = int(data.get("unread_sns", 0))
+        st.session_state.celebrated_bday_2027 = bool(data.get("celebrated_bday_2027", False))
         return True
     except Exception:
         return False
@@ -325,7 +416,7 @@ def sync_local_storage(save_json_str: str):
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v10", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v11", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -338,7 +429,7 @@ def clear_local_storage():
         """
         <script>
         try {
-            for (let i = 2; i <= 10; i++) {
+            for (let i = 2; i <= 11; i++) {
                 window.localStorage.removeItem("rookie_sim_autosave_v" + i);
             }
         } catch (e) {}
@@ -354,7 +445,7 @@ def trigger_local_storage_load():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v10");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v11");
                 if (!raw) {
                     const url = new URL(window.parent.location.href);
                     url.searchParams.set("ls_missing", "1");
@@ -447,12 +538,18 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.active_tab = "story"
     st.session_state.pending_clear_ls = clear_storage
     st.session_state.ls_status_msg = notice
+    st.session_state.celebrated_bday_2027 = False
     st.session_state.profile = {
         "name": "",
         "num": "",
         "pos": "投手",
         "team": TEAM_NAMES[0],
         "draft": "",
+        "birthplace": PREFECTURES[12],
+        "origin": "高卒",
+        "best_record": "甲子園出場",
+        "birth_month": 4,
+        "birth_day": 1,
         "bio": "",
     }
     st.session_state.logs = []
@@ -462,7 +559,7 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.unread_sns = 0
 
 
-def render_month_calendar_html(year: int, month: int, current_date_str: str) -> str:
+def render_month_calendar_html(year: int, month: int, current_date_str: str, bday_str: str = "") -> str:
     first_day = date(year, month, 1)
     start_offset = (first_day.weekday() + 1) % 7
     grid_start = first_day - timedelta(days=start_offset)
@@ -476,6 +573,7 @@ def render_month_calendar_html(year: int, month: int, current_date_str: str) -> 
             cell_str = cell_d.isoformat()
             in_month = cell_d.month == month
             is_today = cell_d == cur_date
+            is_bday = bool(bday_str) and cell_str == bday_str
             ev_label = NPB_2027_EVENT_MAP.get(cell_str, "")
 
             cell_cls = ["cal-cell"]
@@ -487,19 +585,23 @@ def render_month_calendar_html(year: int, month: int, current_date_str: str) -> 
                 cell_cls.append("cal-sat")
             if is_today:
                 cell_cls.append("cal-today")
+            elif is_bday and in_month:
+                cell_cls.append("cal-bday-day")
             elif ev_label and in_month:
                 cell_cls.append("cal-event-day")
 
-            badge_html = ""
+            tags = []
             if is_today:
-                badge_html = '<div class="cal-tag cal-tag-today">現在日</div>'
-            elif ev_label and in_month:
-                badge_html = f'<div class="cal-tag">{html.escape(ev_label)}</div>'
+                tags.append('<div class="cal-tag cal-tag-today">現在日</div>')
+            if is_bday and in_month:
+                tags.append('<div class="cal-tag cal-tag-bday">🎂 誕生日</div>')
+            if ev_label and in_month:
+                tags.append(f'<div class="cal-tag">{html.escape(ev_label)}</div>')
 
             cells.append(
                 f'<td class="{" ".join(cell_cls)}">'
                 f'<div class="cal-num">{cell_d.day}</div>'
-                f'{badge_html}'
+                f'{"".join(tags)}'
                 f'</td>'
             )
         weeks.append(f"<tr>{''.join(cells)}</tr>")
@@ -673,6 +775,17 @@ ul[role="listbox"] li {
     font-weight: 600;
     padding: 4px 10px;
     border-radius: 999px;
+}
+.bday-banner {
+    background: linear-gradient(90deg, #fff1f2 0%, #fef9c3 100%);
+    border: 1px solid #fda4af;
+    border-left: 4px solid #e11d48;
+    border-radius: 14px;
+    padding: 9px 13px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #9f1239;
 }
 .news-banner {
     background-color: #ffffff;
@@ -853,6 +966,9 @@ ul[role="listbox"] li {
 .cal-cell.cal-event-day {
     background-color: #eff6ff;
 }
+.cal-cell.cal-bday-day {
+    background-color: #fff1f2;
+}
 .cal-cell.cal-today {
     background-color: #fde68a !important;
     outline: 2px solid #d97706;
@@ -884,6 +1000,10 @@ ul[role="listbox"] li {
 .cal-tag-today {
     color: #92400e;
     background-color: #fef3c7;
+}
+.cal-tag-bday {
+    color: #be123c;
+    background-color: #ffe4e6;
 }
 .bottom-nav-wrap {
     display: flex;
@@ -947,12 +1067,18 @@ if "init" not in st.session_state:
     st.session_state.cal_month = 1
     st.session_state.active_tab = "story"
     st.session_state.pending_clear_ls = False
+    st.session_state.celebrated_bday_2027 = False
     st.session_state.profile = {
         "name": "",
         "num": "",
         "pos": "投手",
         "team": TEAM_NAMES[0],
         "draft": "",
+        "birthplace": PREFECTURES[12],
+        "origin": "高卒",
+        "best_record": "甲子園出場",
+        "birth_month": 4,
+        "birth_day": 1,
         "bio": "",
     }
     st.session_state.logs = []
@@ -999,6 +1125,7 @@ def generate_turn(
     turn_num: int,
     current_date_str: str,
     skip_to_date_str: str | None = None,
+    birthday_event_mode: str = "",
 ) -> TurnResult:
     api_key = os.environ.get("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "")
     if not api_key:
@@ -1017,39 +1144,64 @@ def generate_turn(
     red_teams = "・".join([k for k, v in TEAMS_DATA.items() if v["league"] == "レッドリーグ"])
     blue_teams = "・".join([k for k, v in TEAMS_DATA.items() if v["league"] == "ブルーリーグ"])
 
+    bday_label = get_birthday_label(profile)
+    bday_2027_str = get_birthday_date_2027(profile).isoformat()
+    origin_val = profile.get("origin", "高卒")
+    best_record_val = profile.get("best_record", "甲子園出場")
+    birthplace_val = profile.get("birthplace", "東京都")
+
+    birthday_instruction = ""
+    if birthday_event_mode == "exact":
+        birthday_instruction = (
+            f"\n【🎂 誕生日イベント発生（必須）】本日は主人公の誕生日（{bday_label}）である！"
+            f"練習の合間やロッカールーム・寮・ベンチ裏などで、同期ルーキーや先輩・チームメイトたちが主人公の誕生日をサプライズや温かい言葉でお祝いしてくれる場面を必ず物語に盛り込むこと！"
+            f"また、incoming_mail もチームメイト（同期や先輩）からのお祝いメッセージにすること。"
+        )
+    elif birthday_event_mode == "passed":
+        birthday_instruction = (
+            f"\n【🎂 誕生日イベント通過（必須）】この期間中の {format_date_jp(bday_2027_str)} に主人公は誕生日（{bday_label}）を迎えた！"
+            f"経過の中で、チームメイト（同期や先輩）たちがロッカーや寮・遠征先で主人公の誕生日をお祝いしてくれた温かいエピソードを必ず描写に入れること！"
+            f"また、incoming_mail もチームメイトからのお祝いメッセージにすること。"
+        )
+
     if skip_to_date_str:
         target_d = date.fromisoformat(skip_to_date_str)
         target_phase, target_desc = get_season_phase(target_d)
-        passed_events = get_events_between(current_date_str, skip_to_date_str)
+        passed_events = get_events_between(current_date_str, skip_to_date_str, bday_2027_str)
         events_note = "、".join(passed_events) if passed_events else "日々の練習・試合"
         turn_guidance = (
             f"【日付スキップ指定】プレイヤーは {format_date_jp(current_date_str)} から {format_date_jp(skip_to_date_str)}（{target_phase}：{target_desc}）まで時間を進めた。"
             f"この期間に通過した主な行事（{events_note}）や練習・試合の経過を、主人公のポジションやこれまでの流れに合わせてダイジェストで補完し、"
             f"{format_date_jp(skip_to_date_str)} を迎えた現在の状況で締めくくること。"
+            f"{birthday_instruction}"
         )
     elif turn_num == 1:
         turn_guidance = (
             "【イベント指定：1ターン目・入団会見】"
             "2027年1月10日の入団会見の場で記者・佐伯の質問に答えて主人公が抱負を述べる場面を描写すること。"
             "最後に、1月18日から新人合同自主トレが始まり同期選手たちと顔を合わせる流れへ自然につなげること。"
+            f"{birthday_instruction}"
         )
     elif turn_num == 2:
         turn_guidance = (
             "【イベント指定：2ターン目・同期との会話】"
             "2027年1月18日、新人合同自主トレの練習合間や寮で、同じ球団に入団した架空の同期ルーキー（1〜2名）と会話する場面を描写すること。"
             "最後に、1月28日にキャンプイン直前の監督あいさつが控えている流れへつなげること。"
+            f"{birthday_instruction}"
         )
     elif turn_num == 3:
         turn_guidance = (
             "【イベント指定：3ターン目・監督へのあいさつ】"
             "2027年1月28日、2月1日の春季キャンプイン直前に一軍監督のもとへあいさつに行き、監督から期待や課題をかけられる場面を描写すること。"
             "最後に『そして2月1日、いよいよ春季キャンプが幕を開ける——』とキャンプ開始への高揚感で締めくくること。"
+            f"{birthday_instruction}"
         )
     else:
         turn_guidance = (
             f"【現在の日付と時期】現在は {format_date_jp(current_date_str)}（{cur_phase}：{cur_desc}）。"
             f"日付は勝手には進まず、その日の出来事として描写すること。"
             f"2027年シーズンの年間行事（2月1日春季キャンプ開始、2月20日頃オープン戦、3月26日公式戦開幕、6月レッド・ブルー交流戦、7月オールスター、10月CS・日本シリーズ、11月秋季キャンプ・契約更改）に沿った季節感・状況を自然に反映すること。"
+            f"{birthday_instruction}"
         )
 
     history_lines = []
@@ -1085,11 +1237,14 @@ def generate_turn(
 
 【主人公プロフィール】
 名前: {profile['name'] or 'ルーキー'}（背番号: {num_label}）
+出身地: {birthplace_val}
+経歴区分・最高戦績: {origin_val}（最高戦績：{best_record_val}）
+誕生日: {bday_label}
 ポジション: {profile['pos']}
 所属球団: {team_name}（{team_meta['league']} ／ 昨年順位：{team_meta['last_rank']}）
 球団カラー・背景: {team_meta['desc']}
 ドラフト: {profile['draft'] or '未定'}
-経歴・特徴: {profile['bio'] or 'なし'}
+その他特徴・メモ: {profile['bio'] or 'なし'}
 
 【現在のカレンダー】
 ターン: {turn_num}ターン目
@@ -1107,14 +1262,14 @@ def generate_turn(
 {action}
 
 【厳守ルール】
-- story: 必ず{story_len_rule}にまとめる。所属球団の昨年順位やチーム状況も自然に織り込みつつ、情景描写と会話を交えて次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
+- story: 必ず{story_len_rule}にまとめる。所属球団の昨年順位や、主人公の出身地・経歴（{origin_val}・{best_record_val}）も自然に活かしつつ、情景描写と会話を交えて次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
 - new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定（選手なら必ずポジション込み）。不要なら空文字。
 - incoming_mail: ストーリーや行動に応じて、登場人物（同期・コーチ・スカウト・番記者・家族や旧友など）から主人公宛てに届くメールを1通生成すること。
   - sender: 差出人の架空の名前（既出人物がいればその名前や新しい架空人物名）
-  - role: 差出人の立場・関係（例：同期ルーキー、担当スカウト、打撃コーチ、番記者、高校時代の友人など）
+  - role: 差出人の立場・関係（例：同期ルーキー、担当スカウト、打撃コーチ、番記者、地元の友人など）
   - subject: 短いメール件名
   - body: 今回の出来事や時期を踏まえた自然なメール本文（80〜150字程度、改行可）
-- is_baseball_action: 今回の行動が野球に少しでも関係する内容であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
+- is_baseball_action: 今回の行動が野球に少しでも関係する内容、または誕生日のお祝いイベントであれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
 - news_article: is_baseball_action が true の場合は必ず生成すること！
   - headline: 架空のスポーツニュース風のキャッチーな見出し
   - media: 完全に架空のスポーツメディア名
@@ -1249,7 +1404,44 @@ if st.session_state.phase == "profile":
         with c2:
             pos = st.selectbox("ポジション", ["投手", "捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手"])
             draft = st.text_input("ドラフト順位", st.session_state.profile.get("draft", ""), placeholder="例：ドラフト1位")
-        bio = st.text_area("経歴・プレースタイル・背景", st.session_state.profile.get("bio", ""))
+
+        c_bg1, c_bg2, c_bg3 = st.columns([1.0, 0.95, 1.25])
+        saved_bp = st.session_state.profile.get("birthplace", PREFECTURES[12])
+        bp_idx = PREFECTURES.index(saved_bp) if saved_bp in PREFECTURES else 12
+        with c_bg1:
+            birthplace = st.selectbox("出身地（都道府県）", PREFECTURES, index=bp_idx)
+
+        saved_origin = st.session_state.profile.get("origin", "高卒")
+        origin_idx = ORIGIN_CATEGORIES.index(saved_origin) if saved_origin in ORIGIN_CATEGORIES else 0
+        with c_bg2:
+            origin = st.selectbox("出身", ORIGIN_CATEGORIES, index=origin_idx)
+
+        record_options = BEST_RECORDS_BY_ORIGIN[origin]
+        saved_rec = st.session_state.profile.get("best_record", record_options[0])
+        rec_idx = record_options.index(saved_rec) if saved_rec in record_options else 0
+        with c_bg3:
+            best_record = st.selectbox("最高戦績", record_options, index=rec_idx)
+
+        c_bd1, c_bd2 = st.columns(2)
+        saved_bm = int(st.session_state.profile.get("birth_month", 4))
+        with c_bd1:
+            birth_month = st.selectbox(
+                "誕生月",
+                list(range(1, 13)),
+                index=saved_bm - 1,
+                format_func=lambda m: f"{m}月",
+            )
+        max_days = DAYS_IN_MONTH_2027[birth_month]
+        saved_bd = min(int(st.session_state.profile.get("birth_day", 1)), max_days)
+        with c_bd2:
+            birth_day = st.selectbox(
+                "誕生日",
+                list(range(1, max_days + 1)),
+                index=saved_bd - 1,
+                format_func=lambda d: f"{d}日",
+            )
+
+        bio = st.text_area("経歴・プレースタイル・背景（自由記述）", st.session_state.profile.get("bio", ""))
 
         if st.button("2027年ルーキーシーズンを開始する", type="primary", use_container_width=True):
             name_val = name.strip() or "ルーキー"
@@ -1261,11 +1453,17 @@ if st.session_state.phase == "profile":
                 "pos": pos,
                 "team": team,
                 "draft": draft_val,
+                "birthplace": birthplace,
+                "origin": origin,
+                "best_record": best_record,
+                "birth_month": birth_month,
+                "birth_day": birth_day,
                 "bio": bio,
             })
             num_text = f"（背番号#{num_val}）" if num_val else ""
             opening_raw = (
-                f"【2027年1月10日・入団会見】昨年{team_info['last_rank']}の{team}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
+                f"【2027年1月10日・入団会見】{birthplace}出身・{origin}（{best_record}）の経歴を引っ提げ、"
+                f"昨年{team_info['last_rank']}の{team}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
                 f"無数のフラッシュが焚かれる会見場で、東都スポーツWebの記者・佐伯がマイクを握り身を乗り出した。"
                 f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
             )
@@ -1278,11 +1476,12 @@ if st.session_state.phase == "profile":
                 "sender": "佐伯（東都スポーツWeb）",
                 "role": "担当番記者",
                 "subject": "入団会見おつかれさまです！",
-                "body": f"{name_val}選手、{team}への入団会見おつかれさまでした。これからの取材やキャンプの様子、また連絡させてもらいます！",
+                "body": f"{name_val}選手、{team}への入団会見おつかれさまでした。{birthplace}から出てきた期待のルーキーとして注目しています。また連絡させてもらいます！",
                 "direction": "in",
                 "unread": True,
             }]
             st.session_state.unread_sns = 0
+            st.session_state.celebrated_bday_2027 = (birth_month == 1 and birth_day <= 10)
             st.session_state.turn = 1
             st.session_state.game_date = "2027-01-10"
             st.session_state.cal_month = 1
@@ -1300,6 +1499,12 @@ team_meta_disp = TEAMS_DATA.get(team_disp)
 team_sub_disp = f"{team_disp}（{team_meta_disp['league']}／昨年{team_meta_disp['last_rank'].split(' ')[-1]}）" if team_meta_disp else team_disp
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
+birthplace_disp = p.get("birthplace", "東京都")
+origin_disp = p.get("origin", "高卒")
+best_record_disp = p.get("best_record", "甲子園出場")
+bday_label_disp = get_birthday_label(p)
+bday_2027_obj = get_birthday_date_2027(p)
+bday_2027_str = bday_2027_obj.isoformat()
 bio_disp = p.get("bio", "")
 num_badge = f" #{num_disp}" if num_disp else ""
 
@@ -1327,6 +1532,7 @@ st.markdown(f"""
 <div class="top-header-card">
     <div class="top-player-title">{html.escape(name_disp + num_badge)}</div>
     <div class="top-player-sub">{html.escape(team_sub_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ {st.session_state.turn}ターン目</div>
+    <div class="top-player-sub">{html.escape(birthplace_disp)}出身 ｜ {html.escape(origin_disp)}（{html.escape(best_record_disp)}）｜ 🎂 {html.escape(bday_label_disp)}</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -1336,6 +1542,13 @@ st.markdown(f"""
     <span class="phase-pill">{html.escape(season_phase_name)}</span>
 </div>
 """, unsafe_allow_html=True)
+
+if current_date_str == bday_2027_str:
+    st.markdown(f"""
+    <div class="bday-banner">
+        🎂 HAPPY BIRTHDAY! 本日（{html.escape(bday_label_disp)}）は {html.escape(name_disp)} の誕生日です！
+    </div>
+    """, unsafe_allow_html=True)
 
 if st.session_state.turn > 1 and st.session_state.articles:
     latest = st.session_state.articles[0]
@@ -1391,11 +1604,11 @@ if active_tab == "story":
                 detail = f"\n（内容：「{detail_input.strip()}」）" if detail_input.strip() else ""
                 action = f"{fixed_act}{detail}"
     else:
-        st.caption("日付は自動では進みません。進みたいときは「3月26日までスキップ」のように入力してください（Enterで改行できます）。")
+        st.caption(f"日付は自動では進みません。誕生日は {bday_label_disp} です。「{bday_label_disp}までスキップ」で当日へ進められます。")
         with st.form(f"free_action_form_{current_turn}", clear_on_submit=True):
             free_input = st.text_area(
                 "このターンの行動を追加",
-                placeholder="行動やセリフを入力（改行OK）\n例：ブルペンで投げ込む\n例：3月26日までスキップ",
+                placeholder=f"行動やセリフを入力（改行OK）\n例：ブルペンで投げ込む\n例：{bday_label_disp}までスキップ",
                 height=86,
                 label_visibility="collapsed",
             )
@@ -1418,6 +1631,17 @@ if active_tab == "story":
 
         story_date_str = next_date_str if skip_target or current_turn in FIXED_TURNS else current_date_str
 
+        bday_mode = ""
+        if not st.session_state.get("celebrated_bday_2027", False):
+            cur_d_cmp = date.fromisoformat(current_date_str)
+            story_d_cmp = date.fromisoformat(story_date_str)
+            if story_d_cmp == bday_2027_obj:
+                bday_mode = "exact"
+                st.session_state.celebrated_bday_2027 = True
+            elif cur_d_cmp < bday_2027_obj < story_d_cmp:
+                bday_mode = "passed"
+                st.session_state.celebrated_bday_2027 = True
+
         if skip_target:
             dated_action = f"【{format_date_jp(current_date_str)} → {format_date_jp(skip_target)}】\n{action}"
         else:
@@ -1434,13 +1658,15 @@ if active_tab == "story":
                     current_turn,
                     current_date_str,
                     skip_to_date_str=skip_target,
+                    birthday_event_mode=bday_mode,
                 )
             st.session_state.logs.append(("sys", (story_date_str, res.story)))
             if res.new_character_name and res.new_character_desc:
                 st.session_state.characters[res.new_character_name] = res.new_character_desc
             if res.incoming_mail.sender and res.incoming_mail.body:
+                mail_date_label = format_date_jp(bday_2027_str) if bday_mode == "passed" else format_date_jp(story_date_str)
                 st.session_state.mails.insert(0, {
-                    "date": format_date_jp(next_date_str if skip_target else current_date_str),
+                    "date": mail_date_label,
                     "sender": res.incoming_mail.sender,
                     "role": res.incoming_mail.role or "関係者",
                     "subject": res.incoming_mail.subject or "連絡",
@@ -1448,9 +1674,9 @@ if active_tab == "story":
                     "direction": "in",
                     "unread": True,
                 })
-            if res.is_baseball_action and res.news_article.headline:
+            if (res.is_baseball_action or bool(bday_mode)) and res.news_article.headline:
                 st.session_state.articles.insert(0, {
-                    "date": format_date_jp(next_date_str if skip_target else current_date_str),
+                    "date": format_date_jp(story_date_str),
                     "headline": res.news_article.headline,
                     "media": res.news_article.media or "グラウンド速報",
                     "comments": res.news_article.comments or ["賛否両論が集まっている。"]
@@ -1543,12 +1769,13 @@ elif active_tab == "cal":
             st.session_state.cal_month = 1 if view_m == 12 else view_m + 1
             st.rerun()
 
-    st.markdown(render_month_calendar_html(2027, view_m, current_date_str), unsafe_allow_html=True)
+    st.markdown(render_month_calendar_html(2027, view_m, current_date_str, bday_2027_str), unsafe_allow_html=True)
 
-    st.caption(f"現在日：{format_date_jp(current_date_str)}（黄色枠）。日付は自動進行せず、ストーリー欄で「3月26日までスキップ」のように指定すると進みます。")
+    st.caption(f"現在日：{format_date_jp(current_date_str)}（黄色枠） ／ 🎂 誕生日：{bday_label_disp}")
 
-    st.markdown('<div class="light-card"><strong>2027年 主な行事一覧</strong></div>', unsafe_allow_html=True)
-    for ev_d_str, ev_title in NPB_2027_EVENTS:
+    st.markdown('<div class="light-card"><strong>2027年 主な行事・記念日一覧</strong></div>', unsafe_allow_html=True)
+    all_events = sorted(NPB_2027_EVENTS + [(bday_2027_str, f"🎂 {name_disp}の誕生日")], key=lambda x: x[0])
+    for ev_d_str, ev_title in all_events:
         is_past = ev_d_str <= current_date_str
         status_txt = "✅ 通過済" if is_past else "📌 予定"
         st.markdown(f"""
@@ -1611,8 +1838,13 @@ elif active_tab == "info":
 
     st.markdown(f"""
     <div class="light-card">
-        <strong>プロフィールメモ</strong>
-        <div style="font-size:13px; color:#475569; margin-top:6px;">{html.escape(bio_disp or "未記入")}</div>
+        <strong>プロフィール詳細</strong>
+        <div style="font-size:13px; color:#334155; margin-top:6px; line-height:1.7;">
+            出身地：{html.escape(birthplace_disp)}<br>
+            出身・最高戦績：{html.escape(origin_disp)}（{html.escape(best_record_disp)}）<br>
+            誕生日：{html.escape(bday_label_disp)}<br>
+            メモ：{html.escape(bio_disp or "未記入")}
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
