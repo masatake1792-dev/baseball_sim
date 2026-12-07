@@ -1,5 +1,5 @@
 import base64
-from datetime import date
+from datetime import date, timedelta
 import html
 import json
 import os
@@ -17,12 +17,20 @@ class NewsArticle(BaseModel):
     comments: list[str] = []
 
 
+class IncomingMail(BaseModel):
+    sender: str = ""
+    role: str = ""
+    subject: str = ""
+    body: str = ""
+
+
 class TurnResult(BaseModel):
     story: str
     new_character_name: str = ""
     new_character_desc: str = ""
     is_baseball_action: bool = False
     news_article: NewsArticle = NewsArticle()
+    incoming_mail: IncomingMail = IncomingMail()
 
 
 FIXED_TURNS = {
@@ -49,16 +57,18 @@ FIXED_TURNS = {
 NPB_2027_EVENTS = [
     ("2027-01-10", "入団会見・入寮"),
     ("2027-01-18", "新人合同自主トレ"),
-    ("2027-01-28", "キャンプ前首脳陣あいさつ"),
-    ("2027-02-01", "春季キャンプイン"),
+    ("2027-01-28", "首脳陣あいさつ"),
+    ("2027-02-01", "キャンプイン"),
     ("2027-02-20", "オープン戦開始"),
-    ("2027-03-26", "2027年公式戦開幕"),
-    ("2027-06-01", "セ・パ交流戦開始"),
-    ("2027-07-20", "オールスターゲーム"),
-    ("2027-10-09", "クライマックスシリーズ開幕"),
-    ("2027-10-23", "日本シリーズ開幕"),
-    ("2027-11-05", "秋季キャンプ・契約更改"),
+    ("2027-03-26", "公式戦開幕"),
+    ("2027-06-01", "交流戦開始"),
+    ("2027-07-20", "オールスター"),
+    ("2027-10-09", "CS開幕"),
+    ("2027-10-23", "日本シリーズ"),
+    ("2027-11-05", "秋季キャンプ"),
 ]
+
+NPB_2027_EVENT_MAP = dict(NPB_2027_EVENTS)
 
 WEEKDAY_JP = ["月", "火", "水", "木", "金", "土", "日"]
 
@@ -148,14 +158,14 @@ def format_novel_html(text: str) -> str:
             continue
         if part.startswith("「") and part.endswith("」"):
             dialogue = re.sub(r"\s*\n\s*", "", part)
-            html_blocks.append(f'<div style="margin: 14px 0; color: #ffffff; font-weight: 500;">{html.escape(dialogue)}</div>')
+            html_blocks.append(f'<div class="story-dialogue">{html.escape(dialogue)}</div>')
         else:
             narrative = re.sub(r"\s*\n\s*", "", part)
             sentences = re.split(r"(?<=[。！？])", narrative)
             lines = [html.escape(s.strip()) for s in sentences if s.strip()]
             if lines:
-                inner = "".join([f'<div style="margin: 2px 0;">{line}</div>' for line in lines])
-                html_blocks.append(f'<div style="margin: 4px 0;">{inner}</div>')
+                inner = "".join([f'<p class="story-line">{line}</p>' for line in lines])
+                html_blocks.append(f'<div class="story-para">{inner}</div>')
     return "".join(html_blocks)
 
 
@@ -168,6 +178,7 @@ def export_save_json() -> str:
         "logs": st.session_state.get("logs", []),
         "characters": st.session_state.get("characters", {}),
         "articles": st.session_state.get("articles", []),
+        "mails": st.session_state.get("mails", []),
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -181,10 +192,12 @@ def apply_save_data(data: dict) -> bool:
             st.session_state.phase = "play"
         st.session_state.turn = int(data.get("turn", 1))
         st.session_state.game_date = data.get("game_date", "2027-01-10")
+        st.session_state.cal_month = date.fromisoformat(st.session_state.game_date).month
         st.session_state.profile = data.get("profile", {})
         st.session_state.logs = [tuple(item) for item in data.get("logs", [])]
         st.session_state.characters = data.get("characters", {})
         st.session_state.articles = data.get("articles", [])
+        st.session_state.mails = data.get("mails", [])
         return True
     except Exception:
         return False
@@ -204,7 +217,7 @@ def sync_local_storage(save_json_str: str):
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v4", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v7", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -217,6 +230,9 @@ def clear_local_storage():
         """
         <script>
         try {
+            window.localStorage.removeItem("rookie_sim_autosave_v7");
+            window.localStorage.removeItem("rookie_sim_autosave_v6");
+            window.localStorage.removeItem("rookie_sim_autosave_v5");
             window.localStorage.removeItem("rookie_sim_autosave_v4");
             window.localStorage.removeItem("rookie_sim_autosave_v3");
             window.localStorage.removeItem("rookie_sim_autosave_v2");
@@ -233,7 +249,7 @@ def trigger_local_storage_load():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v4");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v7");
                 if (!raw) {
                     const url = new URL(window.parent.location.href);
                     url.searchParams.set("ls_missing", "1");
@@ -255,6 +271,25 @@ def trigger_local_storage_load():
                 }
                 url.searchParams.set("ls_data", b64);
                 window.parent.location.replace(url.toString());
+            } catch (e) {}
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+
+def request_fullscreen_js():
+    components.html(
+        """
+        <script>
+        (function() {
+            try {
+                const doc = window.parent.document;
+                const target = doc.documentElement;
+                if (!doc.fullscreenElement && target.requestFullscreen) {
+                    target.requestFullscreen().catch(() => {});
+                }
             } catch (e) {}
         })();
         </script>
@@ -303,6 +338,8 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.phase = target_phase
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
+    st.session_state.cal_month = 1
+    st.session_state.active_tab = "story"
     st.session_state.pending_clear_ls = clear_storage
     st.session_state.ls_status_msg = notice
     st.session_state.profile = {
@@ -316,196 +353,421 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.logs = []
     st.session_state.characters = {}
     st.session_state.articles = []
+    st.session_state.mails = []
 
 
-st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide")
+def render_month_calendar_html(year: int, month: int, current_date_str: str) -> str:
+    first_day = date(year, month, 1)
+    # 日曜始まり（Sun=0, Mon=1, ..., Sat=6）
+    start_offset = (first_day.weekday() + 1) % 7
+    grid_start = first_day - timedelta(days=start_offset)
+    cur_date = date.fromisoformat(current_date_str)
+
+    weeks = []
+    for w in range(5):
+        cells = []
+        for d_idx in range(7):
+            cell_d = grid_start + timedelta(days=w * 7 + d_idx)
+            cell_str = cell_d.isoformat()
+            in_month = cell_d.month == month
+            is_today = cell_d == cur_date
+            ev_label = NPB_2027_EVENT_MAP.get(cell_str, "")
+
+            cell_cls = ["cal-cell"]
+            if not in_month:
+                cell_cls.append("cal-other-month")
+            elif d_idx == 0:
+                cell_cls.append("cal-sun")
+            elif d_idx == 6:
+                cell_cls.append("cal-sat")
+            if is_today:
+                cell_cls.append("cal-today")
+            elif ev_label and in_month:
+                cell_cls.append("cal-event-day")
+
+            badge_html = ""
+            if is_today:
+                badge_html = '<div class="cal-tag cal-tag-today">現在日</div>'
+            elif ev_label and in_month:
+                badge_html = f'<div class="cal-tag">{html.escape(ev_label)}</div>'
+
+            cells.append(
+                f'<td class="{" ".join(cell_cls)}">'
+                f'<div class="cal-num">{cell_d.day}</div>'
+                f'{badge_html}'
+                f'</td>'
+            )
+        weeks.append(f"<tr>{''.join(cells)}</tr>")
+
+    return f"""
+    <table class="cal-grid">
+        <thead>
+            <tr>
+                <th class="cal-th-sun">日</th>
+                <th>月</th>
+                <th>火</th>
+                <th>水</th>
+                <th>木</th>
+                <th>金</th>
+                <th class="cal-th-sat">土</th>
+            </tr>
+        </thead>
+        <tbody>
+            {''.join(weeks)}
+        </tbody>
+    </table>
+    """
+
+
+st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide", initial_sidebar_state="collapsed")
 
 st.markdown("""
 <style>
+header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stToolbar"], [data-testid="stDecoration"] {
+    display: none !important;
+}
 .stApp {
-    background-color: #0e1117;
-    color: #f3f4f6;
+    background-color: #eef2f9;
+    color: #1e293b;
+    padding-top: 0 !important;
+}
+.block-container {
+    max-width: 820px !important;
+    margin: 0 auto !important;
+    padding-top: 0.75rem !important;
+    padding-bottom: 5.5rem !important;
+    padding-left: 0.9rem !important;
+    padding-right: 0.9rem !important;
 }
 [data-testid="stSidebar"] {
-    background-color: #161b22;
-    border-right: 1px solid #30363d;
+    background-color: #f8fafc;
+    border-right: 1px solid #cbd5e1;
 }
 label, .stTextInput label, .stSelectbox label, .stTextArea label, .stChatInput label, .stFileUploader label {
-    color: #e5e7eb !important;
+    color: #1e293b !important;
     font-weight: 600 !important;
-    font-size: 16px !important;
-}
-input, textarea, [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {
-    background-color: #1f2937 !important;
-    color: #ffffff !important;
-    border-color: #4b5563 !important;
-    font-size: 16px !important;
-    min-height: 44px;
-}
-textarea, input {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-}
-button[kind="primary"], button[kind="secondary"], .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
-    min-height: 46px !important;
-    font-size: 15px !important;
-    border-radius: 10px !important;
-}
-[data-baseweb="select"] span, [data-baseweb="select"] div {
-    color: #ffffff !important;
-}
-ul[role="listbox"] {
-    background-color: #1f2937 !important;
-}
-ul[role="listbox"] li {
-    color: #ffffff !important;
-}
-[data-testid="stMetricLabel"] p {
-    color: #9ca3af !important;
-}
-[data-testid="stMetricValue"] div {
-    color: #ffffff !important;
-    font-size: 20px !important;
-}
-button[data-baseweb="tab"] p {
-    color: #e5e7eb !important;
     font-size: 14px !important;
 }
-.hero-banner {
-    background: linear-gradient(135deg, #0d2b45 0%, #1d4e89 50%, #0a192f 100%);
-    padding: 18px 20px;
-    border-radius: 14px;
-    border-left: 6px solid #f59e0b;
-    margin-bottom: 12px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+input, textarea, [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {
+    background-color: #ffffff !important;
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+    border-radius: 14px !important;
+    font-size: 15px !important;
+    min-height: 44px;
 }
-.hero-title {
-    font-size: 23px;
+input:disabled, textarea:disabled {
+    background-color: #e2e8f0 !important;
+    color: #475569 !important;
+    -webkit-text-fill-color: #475569 !important;
+    opacity: 1 !important;
+}
+textarea, input {
+    color: #1e293b !important;
+    -webkit-text-fill-color: #1e293b !important;
+}
+.stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
+    min-height: 44px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    border-radius: 14px !important;
+    background-color: #ffffff !important;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.stButton > button:hover, .stFormSubmitButton > button:hover, .stDownloadButton > button:hover {
+    background-color: #e8efff !important;
+    border-color: #6382f5 !important;
+    color: #1d4ed8 !important;
+}
+.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {
+    background-color: #dce5ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #93b0ff !important;
+}
+[data-baseweb="select"] span, [data-baseweb="select"] div {
+    color: #1e293b !important;
+}
+ul[role="listbox"] {
+    background-color: #ffffff !important;
+}
+ul[role="listbox"] li {
+    color: #1e293b !important;
+}
+.top-header-card {
+    background-color: #ffffff;
+    border: 1px solid #dce3f0;
+    border-radius: 18px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    box-shadow: 0 2px 8px rgba(30, 41, 59, 0.05);
+}
+.top-player-title {
+    font-size: 18px;
     font-weight: 800;
-    color: #ffffff;
+    color: #0f172a;
     margin: 0;
-    letter-spacing: 0.5px;
-    word-break: break-word;
 }
-.hero-sub {
+.top-player-sub {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 3px;
+}
+.date-pill-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.date-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #e6e9fc;
+    color: #3730a3;
     font-size: 13px;
-    color: #93c5fd;
-    margin-top: 6px;
-    line-height: 1.4;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
 }
-.calendar-bar {
-    background-color: #161b22;
-    border: 1px solid #3b82f6;
-    border-left: 6px solid #3b82f6;
-    border-radius: 10px;
-    padding: 10px 14px;
+.phase-pill {
+    display: inline-flex;
+    align-items: center;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+}
+.news-banner {
+    background-color: #ffffff;
+    border: 1px solid #dce3f0;
+    border-left: 4px solid #3b6cf5;
+    border-radius: 14px;
+    padding: 9px 13px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: #1e293b;
+}
+.story-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 16px 18px;
     margin-bottom: 12px;
-    color: #f3f4f6;
+    box-shadow: 0 2px 8px rgba(30, 41, 59, 0.04);
 }
-.cal-date {
-    font-size: 16px;
-    font-weight: 800;
-    color: #93c5fd;
-}
-.cal-phase {
-    display: inline-block;
-    background-color: #1d4ed8;
-    color: #ffffff;
+.story-date-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background-color: #e6e8fc;
+    color: #312e81;
     font-size: 12px;
     font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 6px;
-    margin-left: 8px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    margin-bottom: 12px;
 }
-.news-ticker {
-    background-color: #1c2128;
-    border: 1px solid #ef4444;
-    border-left: 6px solid #ef4444;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-bottom: 14px;
+.story-para {
+    margin-bottom: 12px;
+}
+.story-line {
+    margin: 0 0 2px 0;
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: #1e293b;
+}
+.story-dialogue {
+    margin: 12px 0;
+    font-size: 14.5px;
+    line-height: 1.7;
+    color: #2563eb;
+    font-weight: 600;
+}
+.user-bubble-wrap {
+    display: flex;
+    justify-content: flex-end;
+    margin: 10px 0 12px 0;
+}
+.user-bubble {
+    max-width: 86%;
+    background-color: #dde3f8;
+    color: #1e293b;
+    border-radius: 18px 18px 4px 18px;
+    padding: 11px 15px;
     font-size: 14px;
-    color: #ffffff;
-    line-height: 1.45;
+    line-height: 1.6;
+    font-weight: 500;
+    box-shadow: 0 1px 4px rgba(30, 41, 59, 0.06);
 }
-.ticker-badge {
-    background-color: #ef4444;
-    color: #ffffff;
-    font-weight: bold;
-    font-size: 11px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    margin-right: 8px;
-    display: inline-block;
-    margin-bottom: 4px;
-}
-.card-box {
-    background-color: #161b22;
-    border: 1px solid #30363d;
-    border-radius: 10px;
+.light-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
     padding: 14px 16px;
     margin-bottom: 12px;
-    color: #e6edf3;
+    color: #1e293b;
+    box-shadow: 0 2px 6px rgba(30, 41, 59, 0.04);
 }
-.article-card {
-    background-color: #161b22;
-    border: 1px solid #30363d;
-    border-top: 3px solid #ef4444;
-    border-radius: 10px;
-    padding: 14px 14px;
-    margin-bottom: 14px;
+.mail-from {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #2563eb;
+}
+.mail-subject {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 4px 0 8px 0;
+}
+.mail-body {
+    font-size: 14px;
+    color: #334155;
+    line-height: 1.65;
+    white-space: pre-line;
+}
+.mail-meta {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 8px;
 }
 .article-media {
     font-size: 11px;
-    color: #9ca3af;
+    color: #64748b;
     margin-bottom: 4px;
 }
 .article-title {
     font-size: 15px;
-    font-weight: 700;
-    color: #ffffff;
+    font-weight: 800;
+    color: #0f172a;
     margin-bottom: 10px;
     line-height: 1.45;
 }
 .comment-item {
-    background-color: #0d1117;
-    border-left: 3px solid #1d9bf0;
-    padding: 9px 12px;
-    border-radius: 6px;
+    background-color: #f4f7fc;
+    border-left: 3px solid #3b82f6;
+    padding: 8px 12px;
+    border-radius: 10px;
     margin-top: 6px;
     font-size: 13px;
-    color: #e5e7eb;
+    color: #1e293b;
     line-height: 1.5;
 }
-.char-badge {
-    display: inline-block;
-    background-color: #238636;
-    color: white;
-    padding: 2px 8px;
-    border-radius: 12px;
-    font-size: 12px;
-    font-weight: bold;
-    margin-right: 6px;
+.cal-header-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: #ffffff;
+    border: 1px solid #dce3f0;
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
 }
-.log-user {
-    color: #fbbf24;
-    font-weight: bold;
-    margin-top: 14px;
+.cal-month-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0f172a;
+}
+.cal-grid {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    table-layout: fixed;
+    margin-bottom: 10px;
+}
+.cal-grid th {
+    background-color: #f8fafc;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 2px;
+    border: 1px solid #cbd5e1;
+    text-align: center;
+}
+.cal-grid th.cal-th-sun {
+    background-color: #ffe4e6;
+    color: #be123c;
+}
+.cal-grid th.cal-th-sat {
+    background-color: #e0f2fe;
+    color: #0369a1;
+}
+.cal-cell {
+    height: 58px;
+    vertical-align: top;
+    padding: 3px 4px;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+}
+.cal-cell.cal-sun {
+    background-color: #fff5f6;
+}
+.cal-cell.cal-sat {
+    background-color: #f0f9ff;
+}
+.cal-cell.cal-other-month {
+    background-color: #f1f5f9;
+}
+.cal-cell.cal-other-month .cal-num {
+    color: #94a3b8;
+    font-weight: 400;
+}
+.cal-cell.cal-event-day {
+    background-color: #eff6ff;
+}
+.cal-cell.cal-today {
+    background-color: #fde68a !important;
+    outline: 2px solid #d97706;
+    outline-offset: -2px;
+}
+.cal-num {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+    line-height: 1.2;
+}
+.cal-cell.cal-sun .cal-num {
+    color: #dc2626;
+}
+.cal-cell.cal-sat .cal-num {
+    color: #0284c7;
+}
+.cal-tag {
+    margin-top: 2px;
+    font-size: 9.5px;
+    line-height: 1.15;
+    font-weight: 700;
+    color: #1d4ed8;
+    background-color: #dbeafe;
+    border-radius: 4px;
+    padding: 1px 3px;
+    word-break: break-all;
+}
+.cal-tag-today {
+    color: #92400e;
+    background-color: #fef3c7;
+}
+.nav-label {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    margin-top: -3px;
     margin-bottom: 6px;
 }
 @media (max-width: 768px) {
-    .block-container {
-        padding-left: 0.9rem !important;
-        padding-right: 0.9rem !important;
-        padding-top: 1rem !important;
+    .cal-cell {
+        height: 52px;
+        padding: 2px 3px;
     }
-    .hero-title {
-        font-size: 20px;
-    }
-    [data-testid="column"] {
-        width: 100% !important;
-        flex: 1 1 100% !important;
-        min-width: 100% !important;
+    .cal-tag {
+        font-size: 8.5px;
     }
 }
 </style>
@@ -516,6 +778,8 @@ if "init" not in st.session_state:
     st.session_state.phase = "start"
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
+    st.session_state.cal_month = 1
+    st.session_state.active_tab = "story"
     st.session_state.pending_clear_ls = False
     st.session_state.profile = {
         "name": "",
@@ -528,6 +792,7 @@ if "init" not in st.session_state:
     st.session_state.logs = []
     st.session_state.characters = {}
     st.session_state.articles = []
+    st.session_state.mails = []
     st.session_state.requested_ls_load = False
 
 if st.session_state.get("pending_clear_ls"):
@@ -617,7 +882,7 @@ def generate_turn(
     story_len_rule = "350〜450字程度（経過ダイジェストと到着日の場面）" if skip_to_date_str else "250〜330字程度（300字前後を目安）"
 
     prompt = f"""
-あなたはプロ野球ルーキー1年目（2027年シーズン・ターン無制限）の青春・スポーツ小説およびネットニュース・X（旧Twitter）反応生成エンジンです。
+あなたはプロ野球ルーキー1年目（2027年シーズン・ターン無制限）の青春・スポーツ小説およびネットニュース・X（旧Twitter）反応・登場人物メール生成エンジンです。
 
 【完全架空化の絶対ルール】
 - 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球団名、リーグ名、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
@@ -648,14 +913,16 @@ def generate_turn(
 【厳守ルール】
 - story: 必ず{story_len_rule}にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
 - new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定。不要なら空文字。
-- is_baseball_action: 今回の行動が「入団会見での抱負・同期との自主トレ・監督あいさつ・練習・試合・キャンプ・ブルペン・打撃・取材・会見・契約・ファン対応・日付スキップによる経過報告」など野球に少しでも関係する内容であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
+- incoming_mail: ストーリーや行動に応じて、登場人物（同期・コーチ・スカウト・番記者・家族や旧友など）から主人公宛てに届くメールを1通生成すること。
+  - sender: 差出人の架空の名前（既出人物がいればその名前や新しい架空人物名）
+  - role: 差出人の立場・関係（例：同期ルーキー、担当スカウト、打撃コーチ、番記者、高校時代の友人など）
+  - subject: 短いメール件名
+  - body: 今回の出来事や時期を踏まえた自然なメール本文（80〜150字程度、改行可）
+- is_baseball_action: 今回の行動が野球に少しでも関係する内容であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
 - news_article: is_baseball_action が true の場合は必ず生成すること！
-  - headline: 架空のスポーツニュース風のキャッチーな見出し（架空の球団名・架空の人物名・主人公の名前や背番号を使う）
-  - media: 完全に架空のスポーツメディア名（例：東都スポーツWeb、パシフィック野球通信、グラウンド速報など）
-  - comments: 実際のX（旧Twitter）の野球タイムラインや引用RPのような生々しい短文ポストを必ず4〜5件生成する。
-    - 肯定一辺倒にせず、辛口批判・懐疑派・冷笑・大喜利・他球団ファンの煽り・既存選手とのポジション争いを心配する声・指標やフォームへのマニアックなツッコミを必ず混ぜること。
-    - 文体もリアルなXに寄せ、口語・タメ口・ネットスラング（草、w、定期、〜で終わる未来が見える、スペ体質、過大評価、二軍で漬けろ、素材型すぎる等）を自然に使う。ただし差別用語や過度な人格攻撃は避け、野球ファン同士のリアルな議論・野次・掌返し・期待の温度差を再現する。
-    - 実在の選手や実在の球団は一切出さないこと。
+  - headline: 架空のスポーツニュース風のキャッチーな見出し
+  - media: 完全に架空のスポーツメディア名
+  - comments: 実際のXの野球タイムラインや引用RPのような短文ポストを4〜5件生成する。肯定一辺倒にせず、辛口批判・懐疑派・冷笑・大喜利・他球団ファンの煽り・ポジション争いの懸念・指標やフォームへのマニアックなツッコミを混ぜ、口語やネットスラング（草、w、定期、素材型すぎる、二軍で漬けろ等）を自然に使うこと。
 """
 
     response = client.models.generate_content(
@@ -665,7 +932,7 @@ def generate_turn(
             response_mime_type="application/json",
             response_schema=TurnResult,
             temperature=0.9,
-            max_output_tokens=1100,
+            max_output_tokens=1300,
         ),
     )
     result = TurnResult.model_validate(json.loads(response.text))
@@ -673,17 +940,51 @@ def generate_turn(
     return result
 
 
+def render_bottom_tabs(current_tab: str, mail_count: int):
+    st.markdown("---")
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1:
+        if st.button("📖", key="nav_story", use_container_width=True, type="primary" if current_tab == "story" else "secondary"):
+            st.session_state.active_tab = "story"
+            st.rerun()
+        st.markdown('<div class="nav-label">ストーリー</div>', unsafe_allow_html=True)
+    with c2:
+        mail_badge = f"✉️({mail_count})" if mail_count > 0 else "✉️"
+        if st.button(mail_badge, key="nav_mail", use_container_width=True, type="primary" if current_tab == "mail" else "secondary"):
+            st.session_state.active_tab = "mail"
+            st.rerun()
+        st.markdown('<div class="nav-label">メール</div>', unsafe_allow_html=True)
+    with c3:
+        if st.button("𝕏", key="nav_sns", use_container_width=True, type="primary" if current_tab == "sns" else "secondary"):
+            st.session_state.active_tab = "sns"
+            st.rerun()
+        st.markdown('<div class="nav-label">SNS</div>', unsafe_allow_html=True)
+    with c4:
+        if st.button("📅", key="nav_cal", use_container_width=True, type="primary" if current_tab == "cal" else "secondary"):
+            st.session_state.active_tab = "cal"
+            st.rerun()
+        st.markdown('<div class="nav-label">カレンダー</div>', unsafe_allow_html=True)
+    with c5:
+        if st.button("⚙️", key="nav_info", use_container_width=True, type="primary" if current_tab == "info" else "secondary"):
+            st.session_state.active_tab = "info"
+            st.rerun()
+        st.markdown('<div class="nav-label">設定</div>', unsafe_allow_html=True)
+
+
 if st.session_state.phase == "start":
     st.markdown("""
-    <div class="hero-banner">
-        <div class="hero-title">PRO BASEBALL ROOKIE SIMULATOR</div>
-        <div class="hero-sub">2027年ルーキーイヤー1年間を生き抜くプロ野球選手体験シミュレーション</div>
+    <div class="top-header-card">
+        <div class="top-player-title">PRO BASEBALL ROOKIE SIMULATOR</div>
+        <div class="top-player-sub">2027年ルーキーイヤー1年間を生き抜くプロ野球選手体験シミュレーション</div>
     </div>
     """, unsafe_allow_html=True)
 
     if st.session_state.get("ls_status_msg"):
         st.info(st.session_state.ls_status_msg)
         st.session_state.ls_status_msg = ""
+
+    if st.button("⛶ 全画面表示を試す", use_container_width=True):
+        request_fullscreen_js()
 
     c_new, c_cont = st.columns(2)
     with c_new:
@@ -718,9 +1019,9 @@ if st.session_state.phase == "start":
 
 if st.session_state.phase == "profile":
     st.markdown("""
-    <div class="hero-banner">
-        <div class="hero-title">PRO BASEBALL ROOKIE SIMULATOR</div>
-        <div class="hero-sub">2027年シーズン 新規ルーキープロフィール作成</div>
+    <div class="top-header-card">
+        <div class="top-player-title">PRO BASEBALL ROOKIE SIMULATOR</div>
+        <div class="top-player-sub">2027年シーズン 新規ルーキープロフィール作成</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -758,11 +1059,21 @@ if st.session_state.phase == "profile":
                 f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
             )
             opening = format_novel_html(opening_raw)
-            st.session_state.logs = [("sys", opening)]
+            st.session_state.logs = [("sys", ("2027-01-10", opening))]
             st.session_state.characters = {"佐伯（東都スポーツWeb記者）": "入団会見で最初に質問を投げかけたベテラン番記者。"}
             st.session_state.articles = []
+            st.session_state.mails = [{
+                "date": "2027年1月10日（日）",
+                "sender": "佐伯（東都スポーツWeb）",
+                "role": "担当番記者",
+                "subject": "入団会見おつかれさまです！",
+                "body": f"{name_val}選手、入団会見おつかれさまでした。これからの取材やキャンプの様子、また連絡させてもらいます！",
+                "direction": "in",
+            }]
             st.session_state.turn = 1
             st.session_state.game_date = "2027-01-10"
+            st.session_state.cal_month = 1
+            st.session_state.active_tab = "story"
             st.session_state.phase = "play"
             st.rerun()
     st.stop()
@@ -775,99 +1086,65 @@ team_disp = p.get("team") or "架空球団"
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 bio_disp = p.get("bio", "")
-num_badge = f'<span style="font-size:17px; color:#fbbf24;">#{html.escape(str(num_disp))}</span>' if num_disp else ""
+num_badge = f" #{num_disp}" if num_disp else ""
 
 current_date_str = st.session_state.get("game_date", "2027-01-10")
 cur_date_obj = date.fromisoformat(current_date_str)
 season_phase_name, season_phase_desc = get_season_phase(cur_date_obj)
+active_tab = st.session_state.get("active_tab", "story")
+if "cal_month" not in st.session_state:
+    st.session_state.cal_month = cur_date_obj.month
 
 sync_local_storage(export_save_json())
 
-with st.sidebar:
-    st.subheader("💾 セーブ / ロード / 削除")
-    safe_name = re.sub(r'[\\/:*?"<>|]', "_", name_disp)
-    st.download_button(
-        label="バックアップを保存 (.json)",
-        data=export_save_json(),
-        file_name=f"rookie_save_{safe_name}_{current_date_str}.json",
-        mime="application/json",
-        use_container_width=True,
-    )
-    up_side = st.file_uploader("バックアップから読み込む", type=["json"], key="uploader_sidebar")
-    if up_side is not None:
-        if st.button("選択したデータをロード", use_container_width=True):
-            if load_save_json(up_side):
-                st.rerun()
-            else:
-                st.error("読み込みに失敗しました。")
-    st.divider()
-    if st.button("🔄 やり直し（最初から）", use_container_width=True):
-        reset_session_for_new_game(target_phase="profile", clear_storage=True)
-        st.rerun()
-    if st.button("🗑️ セーブデータ削除", use_container_width=True):
-        reset_session_for_new_game(
-            target_phase="start",
-            clear_storage=True,
-            notice="セーブデータを削除しました。",
-        )
-        st.rerun()
-
 st.markdown(f"""
-<div class="hero-banner">
-    <div class="hero-title">{html.escape(name_disp)} {num_badge}</div>
-    <div class="hero-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ 2027年ルーキーシーズン</div>
+<div class="top-header-card">
+    <div class="top-player-title">{html.escape(name_disp + num_badge)}</div>
+    <div class="top-player-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ {st.session_state.turn}ターン目</div>
 </div>
 """, unsafe_allow_html=True)
 
 st.markdown(f"""
-<div class="calendar-bar">
-    <div>
-        <span class="cal-date">📅 {html.escape(format_date_jp(current_date_str))}</span>
-        <span class="cal-phase">{html.escape(season_phase_name)}</span>
-    </div>
-    <div style="font-size:12px; color:#cbd5e1; margin-top:4px;">{html.escape(season_phase_desc)}</div>
+<div class="date-pill-row">
+    <span class="date-pill">🕒 {html.escape(format_date_jp(current_date_str))}</span>
+    <span class="phase-pill">{html.escape(season_phase_name)}</span>
 </div>
 """, unsafe_allow_html=True)
 
 if st.session_state.turn > 1 and st.session_state.articles:
     latest = st.session_state.articles[0]
     st.markdown(f"""
-    <div class="news-ticker">
-        <span class="ticker-badge">BREAKING NEWS</span>
-        <strong>{html.escape(latest['headline'])}</strong>
-        <span style="color:#9ca3af; font-size:12px; margin-left:6px;">（𝕏 {len(latest['comments'])}件）</span>
+    <div class="news-banner">
+        <strong style="color:#2563eb;">NEWS</strong> {html.escape(latest['headline'])}
     </div>
     """, unsafe_allow_html=True)
 
-c_m1, c_m2, c_m3 = st.columns([1, 1, 1])
-with c_m1:
-    st.metric("経過ターン", f"{st.session_state.turn} ターン目")
-with c_m2:
-    if st.button("🔄 やり直し", use_container_width=True):
-        reset_session_for_new_game(target_phase="profile", clear_storage=True)
-        st.rerun()
-with c_m3:
-    if st.button("🗑️ セーブ削除", use_container_width=True):
-        reset_session_for_new_game(
-            target_phase="start",
-            clear_storage=True,
-            notice="セーブデータを削除しました。",
-        )
-        st.rerun()
 
-st.divider()
-
-col_left, col_right = st.columns([1.35, 1.15])
-
-with col_left:
-    st.subheader("ストーリー・行動ログ")
+if active_tab == "story":
     log_box = st.container(height=420)
     with log_box:
-        for role, text in st.session_state.logs:
+        for role, payload in st.session_state.logs:
             if role == "user":
-                st.markdown(f'<div class="log-user">▶ {html.escape(text)}</div>', unsafe_allow_html=True)
+                msg_text = payload[1] if isinstance(payload, tuple) else payload
+                st.markdown(
+                    f'<div class="user-bubble-wrap"><div class="user-bubble">{html.escape(msg_text)}</div></div>',
+                    unsafe_allow_html=True,
+                )
             else:
-                st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.75; margin-bottom:14px;">{text}</div>')
+                if isinstance(payload, tuple):
+                    ev_d_str, body_html = payload
+                    d_obj = date.fromisoformat(ev_d_str)
+                    _, p_name = get_season_phase(d_obj)
+                    badge_label = f"🕒 {format_date_jp(ev_d_str)}（{p_name}）"
+                else:
+                    badge_label = f"🕒 {format_date_jp(current_date_str)}"
+                    body_html = payload
+                st.html(
+                    f'<div class="story-card">'
+                    f'<div class="story-date-badge">{html.escape(badge_label)}</div>'
+                    f'{body_html}'
+                    f'</div>'
+                )
         st.markdown('<div id="log-bottom-anchor" style="height: 1px;"></div>', unsafe_allow_html=True)
     scroll_log_to_bottom()
 
@@ -885,7 +1162,7 @@ with col_left:
                 action = f"{fixed_act}{detail}"
     else:
         st.caption("日付は自動では進みません。進みたいときは「3月26日までスキップ」のようにチャットで日付を指定してください。")
-        action = st.chat_input("行動を入力（例：ブルペンで投げ込む / 3月26日までスキップ）")
+        action = st.chat_input("このターンの行動を追加...（例：3月26日までスキップ）")
 
     if action:
         skip_target = None if current_turn in FIXED_TURNS else parse_skip_date(action, current_date_str)
@@ -900,14 +1177,16 @@ with col_left:
         else:
             next_date_str = current_date_str
 
+        story_date_str = next_date_str if skip_target or current_turn in FIXED_TURNS else current_date_str
+
         if skip_target:
-            dated_action = f"【{format_date_jp(current_date_str)} ⏩ {format_date_jp(skip_target)}】{action}"
+            dated_action = f"【{format_date_jp(current_date_str)} → {format_date_jp(skip_target)}】{action}"
         else:
-            dated_action = f"【{format_date_jp(current_date_str)}】{action}"
+            dated_action = action
 
         st.session_state.logs.append(("user", dated_action))
         try:
-            with st.spinner("物語とXの反応を生成中..."):
+            with st.spinner("物語・メール・SNS反応を生成中..."):
                 res = generate_turn(
                     p,
                     action,
@@ -917,9 +1196,18 @@ with col_left:
                     current_date_str,
                     skip_to_date_str=skip_target,
                 )
-            st.session_state.logs.append(("sys", res.story))
+            st.session_state.logs.append(("sys", (story_date_str, res.story)))
             if res.new_character_name and res.new_character_desc:
                 st.session_state.characters[res.new_character_name] = res.new_character_desc
+            if res.incoming_mail.sender and res.incoming_mail.body:
+                st.session_state.mails.insert(0, {
+                    "date": format_date_jp(next_date_str if skip_target else current_date_str),
+                    "sender": res.incoming_mail.sender,
+                    "role": res.incoming_mail.role or "関係者",
+                    "subject": res.incoming_mail.subject or "連絡",
+                    "body": res.incoming_mail.body,
+                    "direction": "in",
+                })
             if res.is_baseball_action and res.news_article.headline:
                 st.session_state.articles.insert(0, {
                     "date": format_date_jp(next_date_str if skip_target else current_date_str),
@@ -929,67 +1217,170 @@ with col_left:
                 })
             st.session_state.turn = current_turn + 1
             st.session_state.game_date = next_date_str
+            st.session_state.cal_month = date.fromisoformat(next_date_str).month
         except Exception as e:
-            st.session_state.logs.append(("sys", f"生成エラー: {html.escape(str(e))}"))
+            st.session_state.logs.append(("sys", (story_date_str, f"生成エラー: {html.escape(str(e))}")))
         st.rerun()
 
-with col_right:
-    tab1, tab2, tab3 = st.tabs(["𝕏 ニュース & Xの反応", "📅 2027年行事表", "👥 登場人物 & メモ"])
 
-    with tab1:
-        news_box = st.container(height=470)
-        with news_box:
-            if st.session_state.turn == 1 or not st.session_state.articles:
-                st.info("1ターン目（抱負を述べる）を実行すると、ここにニュースとXの反応が表示されます。")
-            else:
-                for idx, art in enumerate(st.session_state.articles):
-                    comments_html = "".join([
-                        f'<div class="comment-item">𝕏 {html.escape(c)}</div>'
-                        for c in art["comments"]
-                    ])
-                    new_tag = '<span style="background:#ef4444; color:white; font-size:10px; padding:2px 6px; border-radius:4px; margin-right:6px;">NEW</span>' if idx == 0 else ""
-                    art_date = f" ・ {html.escape(art['date'])}" if art.get("date") else ""
-                    st.markdown(f"""
-                    <div class="article-card">
-                        <div class="article-media">{new_tag}{html.escape(art['media'])}{art_date}</div>
-                        <div class="article-title">{html.escape(art['headline'])}</div>
-                        <div style="font-size:12px; color:#93c5fd; margin-bottom:4px;">Xの反応（{len(art['comments'])}件）</div>
-                        {comments_html}
-                    </div>
-                    """, unsafe_allow_html=True)
+elif active_tab == "mail":
+    st.markdown('<div class="light-card"><strong style="font-size:16px;">✉️ メールボックス</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">ストーリーに応じて登場人物からメールが届きます。返信もできます。</div></div>', unsafe_allow_html=True)
 
-    with tab2:
-        st.caption("現在の日付と2027年プロ野球の主な年間行事です。チャットで「◯月◯日までスキップ」と入力するとその日まで進めます。")
-        for ev_d_str, ev_title in NPB_2027_EVENTS:
-            is_current_or_past = ev_d_str <= current_date_str
-            badge = "✅ 通過済" if is_current_or_past else "📌 予定"
-            border_color = "#238636" if is_current_or_past else "#3b82f6"
+    with st.expander("✍️ メールを送る"):
+        recipients = list(st.session_state.characters.keys()) or ["同期ルーキー", "担当コーチ", "スカウト"]
+        with st.form("send_mail_form", clear_on_submit=True):
+            to_person = st.selectbox("宛先", recipients)
+            mail_text = st.text_area("本文", placeholder="例：今日の練習、アドバイスありがとう！明日も頑張る。")
+            sent = st.form_submit_button("送信する", type="primary", use_container_width=True)
+            if sent and mail_text.strip():
+                st.session_state.mails.insert(0, {
+                    "date": format_date_jp(current_date_str),
+                    "sender": f"{name_disp} → {to_person}",
+                    "role": "送信済み",
+                    "subject": f"{to_person}へのメッセージ",
+                    "body": mail_text.strip(),
+                    "direction": "out",
+                })
+                st.rerun()
+
+    if not st.session_state.mails:
+        st.info("まだメールはありません。ストーリーを進めると登場人物からメールが届きます。")
+    else:
+        for m in st.session_state.mails:
+            is_out = m.get("direction") == "out"
+            border_col = "#8b5cf6" if is_out else "#2563eb"
+            tag = html.escape(m["sender"]) if is_out else f"{html.escape(m['sender'])}（{html.escape(m['role'])}）"
             st.markdown(f"""
-            <div class="card-box" style="border-left: 4px solid {border_color}; padding: 10px 14px; margin-bottom: 8px;">
-                <div style="font-size: 12px; color: #9ca3af;">{badge} ・ {html.escape(format_date_jp(ev_d_str))}</div>
-                <div style="font-size: 15px; font-weight: 700; color: #ffffff; margin-top: 2px;">{html.escape(ev_title)}</div>
+            <div class="light-card" style="border-left: 4px solid {border_col};">
+                <div class="mail-from">{tag}</div>
+                <div class="mail-subject">{html.escape(m['subject'])}</div>
+                <div class="mail-body">{html.escape(m['body'])}</div>
+                <div class="mail-meta">{html.escape(m['date'])}</div>
             </div>
             """, unsafe_allow_html=True)
 
-    with tab3:
-        if not st.session_state.characters:
-            st.info("会見や自主トレ、キャンプを進めると登場人物が追加されます。")
-        else:
-            for char_name, desc in st.session_state.characters.items():
-                st.markdown(f"""
-                <div class="card-box">
-                    <span class="char-badge">登場済</span> <strong>{html.escape(char_name)}</strong>
-                    <div style="font-size:13px; color:#9ca3af; margin-top:6px;">{html.escape(desc)}</div>
-                </div>
-                """, unsafe_allow_html=True)
 
-        st.markdown('<div class="card-box">', unsafe_allow_html=True)
-        st.write("**プロフィールメモ**")
-        st.caption(bio_disp or "未記入")
-        if st.button("1年目を終了して総括を見る", use_container_width=True):
-            st.session_state.phase = "end"
+elif active_tab == "sns":
+    st.markdown('<div class="light-card"><strong style="font-size:16px;">𝕏 ニュース & SNSの反応</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">行動や試合のニュースとタイムラインの反応</div></div>', unsafe_allow_html=True)
+    if st.session_state.turn == 1 or not st.session_state.articles:
+        st.info("1ターン目（抱負を述べる）を実行すると、ここにニュースとSNSの反応が表示されます。")
+    else:
+        for idx, art in enumerate(st.session_state.articles):
+            comments_html = "".join([
+                f'<div class="comment-item">𝕏 {html.escape(c)}</div>'
+                for c in art["comments"]
+            ])
+            new_tag = '<span style="background:#ef4444; color:white; font-size:10px; padding:2px 6px; border-radius:999px; margin-right:6px;">NEW</span>' if idx == 0 else ""
+            art_date = f" ・ {html.escape(art['date'])}" if art.get("date") else ""
+            st.markdown(f"""
+            <div class="light-card">
+                <div class="article-media">{new_tag}{html.escape(art['media'])}{art_date}</div>
+                <div class="article-title">{html.escape(art['headline'])}</div>
+                <div style="font-size:12px; color:#2563eb; font-weight:700; margin-bottom:4px;">Xの反応（{len(art['comments'])}件）</div>
+                {comments_html}
+            </div>
+            """, unsafe_allow_html=True)
+
+
+elif active_tab == "cal":
+    view_m = int(st.session_state.get("cal_month", cur_date_obj.month))
+    c_prev, c_cur, c_next = st.columns([1, 2, 1])
+    with c_prev:
+        if st.button("◀ 前月", key="cal_prev_m", use_container_width=True):
+            st.session_state.cal_month = 12 if view_m == 1 else view_m - 1
             st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
+    with c_cur:
+        st.markdown(
+            f'<div class="cal-header-box" style="justify-content:center; margin-bottom:0;">'
+            f'<span class="cal-month-title">2027年 {view_m}月</span>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    with c_next:
+        if st.button("翌月 ▶", key="cal_next_m", use_container_width=True):
+            st.session_state.cal_month = 1 if view_m == 12 else view_m + 1
+            st.rerun()
+
+    st.markdown(render_month_calendar_html(2027, view_m, current_date_str), unsafe_allow_html=True)
+
+    st.caption(f"現在日：{format_date_jp(current_date_str)}（黄色枠）。日付は自動進行せず、ストーリーチャットで「3月26日までスキップ」のように指定すると進みます。")
+
+    st.markdown('<div class="light-card"><strong>2027年 主な行事一覧</strong></div>', unsafe_allow_html=True)
+    for ev_d_str, ev_title in NPB_2027_EVENTS:
+        is_past = ev_d_str <= current_date_str
+        status_txt = "✅ 通過済" if is_past else "📌 予定"
+        st.markdown(f"""
+        <div class="light-card" style="padding: 9px 14px; margin-bottom: 7px;">
+            <div style="font-size: 11px; color: #64748b;">{status_txt} ・ {html.escape(format_date_jp(ev_d_str))}</div>
+            <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px;">{html.escape(ev_title)}</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+
+elif active_tab == "info":
+    st.markdown('<div class="light-card"><strong style="font-size:16px;">⚙️ 設定・セーブ・登場人物</strong></div>', unsafe_allow_html=True)
+
+    if st.button("⛶ 全画面表示を試す", use_container_width=True):
+        request_fullscreen_js()
+
+    st.markdown('<div class="light-card"><strong>💾 セーブ / ロード</strong></div>', unsafe_allow_html=True)
+    safe_name = re.sub(r'[\\/:*?"<>|]', "_", name_disp)
+    st.download_button(
+        label="バックアップを保存 (.json)",
+        data=export_save_json(),
+        file_name=f"rookie_save_{safe_name}_{current_date_str}.json",
+        mime="application/json",
+        use_container_width=True,
+    )
+    up_info = st.file_uploader("バックアップ (.json) を読み込む", type=["json"], key="uploader_info_tab")
+    if up_info is not None:
+        if st.button("選択したデータをロード", use_container_width=True):
+            if load_save_json(up_info):
+                st.session_state.active_tab = "story"
+                st.rerun()
+            else:
+                st.error("読み込みに失敗しました。")
+
+    c_r1, c_r2 = st.columns(2)
+    with c_r1:
+        if st.button("🔄 やり直し", use_container_width=True):
+            reset_session_for_new_game(target_phase="profile", clear_storage=True)
+            st.rerun()
+    with c_r2:
+        if st.button("🗑️ セーブ削除", use_container_width=True):
+            reset_session_for_new_game(
+                target_phase="start",
+                clear_storage=True,
+                notice="セーブデータを削除しました。",
+            )
+            st.rerun()
+
+    st.markdown('<div class="light-card"><strong>👥 登場人物</strong></div>', unsafe_allow_html=True)
+    if not st.session_state.characters:
+        st.info("会見や自主トレ、キャンプを進めると登場人物が追加されます。")
+    else:
+        for char_name, desc in st.session_state.characters.items():
+            st.markdown(f"""
+            <div class="light-card">
+                <strong>{html.escape(char_name)}</strong>
+                <div style="font-size:13px; color:#475569; margin-top:4px;">{html.escape(desc)}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown(f"""
+    <div class="light-card">
+        <strong>プロフィールメモ</strong>
+        <div style="font-size:13px; color:#475569; margin-top:6px;">{html.escape(bio_disp or "未記入")}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    if st.button("🏁 1年目を終了して総括を見る", use_container_width=True):
+        st.session_state.phase = "end"
+        st.rerun()
+
+
+render_bottom_tabs(active_tab, len(st.session_state.mails))
+
 
 if st.session_state.phase == "end":
     st.balloons()
