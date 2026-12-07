@@ -8,7 +8,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 
 class NewsArticle(BaseModel):
@@ -206,7 +206,7 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
-STORAGE_KEY = "rookie_sim_autosave_v15"
+STORAGE_KEY = "rookie_sim_autosave_v16"
 
 FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
@@ -344,6 +344,22 @@ def format_novel_html(text: str) -> str:
     return "".join(html_blocks)
 
 
+def parse_turn_result_json(raw_text: str) -> TurnResult:
+    cleaned = raw_text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        data = json.loads(cleaned)
+        return TurnResult.model_validate(data)
+    except (json.JSONDecodeError, ValidationError):
+        m = re.search(r'"story"\s*:\s*"((?:\\.|[^"\\])*)"', cleaned, flags=re.DOTALL)
+        if m:
+            story_val = json.loads(f'"{m.group(1)}"')
+            return TurnResult(story=story_val)
+        raise
+
+
 def export_save_json() -> str:
     data = {
         "phase": st.session_state.get("phase", "play"),
@@ -379,7 +395,7 @@ def clear_local_storage():
         """
         <script>
         try {
-            for (let i = 2; i <= 16; i++) {
+            for (let i = 2; i <= 17; i++) {
                 window.localStorage.removeItem("rookie_sim_autosave_v" + i);
             }
         } catch (e) {}
@@ -1179,10 +1195,10 @@ def generate_turn(
                         response_mime_type="application/json",
                         response_schema=TurnResult,
                         temperature=0.85,
-                        max_output_tokens=1300,
+                        max_output_tokens=2400,
                     ),
                 )
-                result = TurnResult.model_validate(json.loads(response.text))
+                result = parse_turn_result_json(response.text)
                 result.story = format_novel_html(result.story)
                 st.session_state.active_model = model_name
                 return result
@@ -1191,13 +1207,17 @@ def generate_turn(
                 err_str = str(e)
                 if "404" in err_str or "NOT_FOUND" in err_str:
                     break
-                is_transient = any(
+                is_retriable = any(
                     k in err_str
-                    for k in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "overloaded", "quota")
+                    for k in (
+                        "503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED",
+                        "high demand", "overloaded", "quota",
+                        "Unterminated string", "Expecting", "JSONDecodeError", "ValidationError",
+                    )
                 )
-                if is_transient:
+                if is_retriable:
                     if attempt == 0:
-                        time.sleep(2.0)
+                        time.sleep(1.5)
                         continue
                     break
                 raise
