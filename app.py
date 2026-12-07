@@ -3,6 +3,7 @@ import json
 import os
 import re
 import streamlit as st
+import streamlit.components.v1 as components
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
@@ -53,13 +54,11 @@ def export_save_json() -> str:
         "characters": st.session_state.get("characters", {}),
         "articles": st.session_state.get("articles", []),
     }
-    return json.dumps(data, ensure_ascii=False, indent=2)
+    return json.dumps(data, ensure_ascii=False)
 
 
-def load_save_json(uploaded_file) -> bool:
+def apply_save_data(data: dict) -> bool:
     try:
-        raw = uploaded_file.getvalue().decode("utf-8")
-        data = json.loads(raw)
         if not isinstance(data, dict) or "profile" not in data or "logs" not in data:
             return False
         st.session_state.phase = data.get("phase", "play")
@@ -74,6 +73,53 @@ def load_save_json(uploaded_file) -> bool:
         return True
     except Exception:
         return False
+
+
+def load_save_json(uploaded_file) -> bool:
+    try:
+        raw = uploaded_file.getvalue().decode("utf-8")
+        return apply_save_data(json.loads(raw))
+    except Exception:
+        return False
+
+
+def sync_local_storage(save_json_str: str):
+    encoded = json.dumps(save_json_str)
+    components.html(
+        f"""
+        <script>
+        try {{
+            window.localStorage.setItem("rookie_sim_autosave_v1", {encoded});
+        }} catch (e) {{}}
+        </script>
+        """,
+        height=0,
+    )
+
+
+def restore_from_local_storage():
+    if st.session_state.get("ls_checked"):
+        return
+    st.session_state.ls_checked = True
+    components.html(
+        """
+        <script>
+        (function() {
+            try {
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v1");
+                if (!raw) return;
+                const url = new URL(window.parent.location.href);
+                if (url.searchParams.has("ls_data")) return;
+                const b64 = btoa(unescape(encodeURIComponent(raw)));
+                if (b64.length > 180000) return;
+                url.searchParams.set("ls_data", b64);
+                window.parent.location.replace(url.toString());
+            } catch (e) {}
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 
 st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide")
@@ -91,16 +137,23 @@ st.markdown("""
 label, .stTextInput label, .stSelectbox label, .stTextArea label, .stChatInput label, .stFileUploader label {
     color: #e5e7eb !important;
     font-weight: 600 !important;
-    font-size: 15px !important;
+    font-size: 16px !important;
 }
 input, textarea, [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div {
     background-color: #1f2937 !important;
     color: #ffffff !important;
     border-color: #4b5563 !important;
+    font-size: 16px !important;
+    min-height: 44px;
 }
 textarea, input {
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
+}
+button[kind="primary"], button[kind="secondary"], .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
+    min-height: 46px !important;
+    font-size: 15px !important;
+    border-radius: 10px !important;
 }
 [data-baseweb="select"] span, [data-baseweb="select"] div {
     color: #ffffff !important;
@@ -119,36 +172,40 @@ ul[role="listbox"] li {
 }
 button[data-baseweb="tab"] p {
     color: #e5e7eb !important;
+    font-size: 14px !important;
 }
 .hero-banner {
     background: linear-gradient(135deg, #0d2b45 0%, #1d4e89 50%, #0a192f 100%);
-    padding: 22px 28px;
+    padding: 18px 20px;
     border-radius: 14px;
     border-left: 6px solid #f59e0b;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     box-shadow: 0 4px 15px rgba(0,0,0,0.4);
 }
 .hero-title {
-    font-size: 28px;
+    font-size: 23px;
     font-weight: 800;
     color: #ffffff;
     margin: 0;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
+    word-break: break-word;
 }
 .hero-sub {
-    font-size: 14px;
+    font-size: 13px;
     color: #93c5fd;
     margin-top: 6px;
+    line-height: 1.4;
 }
 .news-ticker {
     background-color: #1c2128;
     border: 1px solid #ef4444;
     border-left: 6px solid #ef4444;
     border-radius: 8px;
-    padding: 10px 16px;
-    margin-bottom: 16px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
     font-size: 14px;
     color: #ffffff;
+    line-height: 1.45;
 }
 .ticker-badge {
     background-color: #ef4444;
@@ -158,12 +215,14 @@ button[data-baseweb="tab"] p {
     padding: 2px 7px;
     border-radius: 4px;
     margin-right: 8px;
+    display: inline-block;
+    margin-bottom: 4px;
 }
 .card-box {
     background-color: #161b22;
     border: 1px solid #30363d;
     border-radius: 10px;
-    padding: 14px 18px;
+    padding: 14px 16px;
     margin-bottom: 12px;
     color: #e6edf3;
 }
@@ -172,7 +231,7 @@ button[data-baseweb="tab"] p {
     border: 1px solid #30363d;
     border-top: 3px solid #ef4444;
     border-radius: 10px;
-    padding: 14px 16px;
+    padding: 14px 14px;
     margin-bottom: 14px;
 }
 .article-media {
@@ -185,12 +244,12 @@ button[data-baseweb="tab"] p {
     font-weight: 700;
     color: #ffffff;
     margin-bottom: 10px;
-    line-height: 1.4;
+    line-height: 1.45;
 }
 .comment-item {
     background-color: #0d1117;
     border-left: 3px solid #1d9bf0;
-    padding: 8px 12px;
+    padding: 9px 12px;
     border-radius: 6px;
     margin-top: 6px;
     font-size: 13px;
@@ -213,11 +272,27 @@ button[data-baseweb="tab"] p {
     margin-top: 14px;
     margin-bottom: 6px;
 }
+@media (max-width: 768px) {
+    .block-container {
+        padding-left: 0.9rem !important;
+        padding-right: 0.9rem !important;
+        padding-top: 1rem !important;
+    }
+    .hero-title {
+        font-size: 20px;
+    }
+    [data-testid="column"] {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+    }
+}
 </style>
 """, unsafe_allow_html=True)
 
 if "init" not in st.session_state:
     st.session_state.init = True
+    st.session_state.ls_checked = False
     st.session_state.phase = "profile"
     st.session_state.turn = 1
     st.session_state.has_acted = False
@@ -232,6 +307,22 @@ if "init" not in st.session_state:
     st.session_state.logs = []
     st.session_state.characters = {}
     st.session_state.articles = []
+
+ls_param = st.query_params.get("ls_data")
+if ls_param and not st.session_state.get("ls_applied"):
+    try:
+        import base64
+        import urllib.parse
+        decoded_str = urllib.parse.unquote(base64.b64decode(ls_param).decode("latin1"))
+        if apply_save_data(json.loads(decoded_str)):
+            st.session_state.ls_applied = True
+            st.query_params.clear()
+            st.rerun()
+    except Exception:
+        st.query_params.clear()
+
+if st.session_state.phase == "profile" and not st.session_state.get("ls_checked"):
+    restore_from_local_storage()
 
 
 def generate_turn(profile: dict, action: str, recent_logs: list, characters: dict) -> TurnResult:
@@ -306,7 +397,7 @@ if st.session_state.phase == "profile":
     with st.expander("📂 セーブデータ（.json）から続きを再開する"):
         up_init = st.file_uploader("保存したセーブファイルを選択", type=["json"], key="uploader_profile")
         if up_init is not None:
-            if st.button("このデータで再開する", type="primary"):
+            if st.button("このデータで再開する", type="primary", use_container_width=True):
                 if load_save_json(up_init):
                     st.rerun()
                 else:
@@ -357,20 +448,23 @@ team_disp = p.get("team") or "架空球団"
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 bio_disp = p.get("bio", "")
-num_badge = f'<span style="font-size:18px; color:#fbbf24;">#{html.escape(str(num_disp))}</span>' if num_disp else ""
+num_badge = f'<span style="font-size:17px; color:#fbbf24;">#{html.escape(str(num_disp))}</span>' if num_disp else ""
+
+sync_local_storage(export_save_json())
 
 with st.sidebar:
     st.subheader("💾 セーブ / ロード")
+    st.caption("ブラウザの自動保存に加え、バックアップ用JSONの保存・読込ができます。")
     safe_name = re.sub(r'[\\/:*?"<>|]', "_", name_disp)
     st.download_button(
-        label="現在の進行をセーブ (.json)",
+        label="バックアップを保存 (.json)",
         data=export_save_json(),
         file_name=f"rookie_save_{safe_name}_turn{st.session_state.turn}.json",
         mime="application/json",
         use_container_width=True,
     )
     st.divider()
-    up_side = st.file_uploader("セーブデータを読み込む", type=["json"], key="uploader_sidebar")
+    up_side = st.file_uploader("バックアップから読み込む", type=["json"], key="uploader_sidebar")
     if up_side is not None:
         if st.button("選択したデータをロード", use_container_width=True):
             if load_save_json(up_side):
@@ -381,7 +475,7 @@ with st.sidebar:
 st.markdown(f"""
 <div class="hero-banner">
     <div class="hero-title">{html.escape(name_disp)} {num_badge}</div>
-    <div class="hero-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ ルーキー1年目（ターン無制限）</div>
+    <div class="hero-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ ルーキー1年目</div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -391,24 +485,24 @@ if st.session_state.has_acted and st.session_state.articles:
     <div class="news-ticker">
         <span class="ticker-badge">BREAKING NEWS</span>
         <strong>{html.escape(latest['headline'])}</strong>
-        <span style="color:#9ca3af; font-size:12px; margin-left:8px;">（𝕏 {len(latest['comments'])}件のポスト）</span>
+        <span style="color:#9ca3af; font-size:12px; margin-left:6px;">（𝕏 {len(latest['comments'])}件）</span>
     </div>
     """, unsafe_allow_html=True)
 
 st.metric("経過ターン", f"{st.session_state.turn} ターン")
 st.divider()
 
-col_left, col_right = st.columns([1.45, 1.15])
+col_left, col_right = st.columns([1.35, 1.15])
 
 with col_left:
     st.subheader("ストーリー・行動ログ")
-    log_box = st.container(height=480)
+    log_box = st.container(height=420)
     with log_box:
         for role, text in st.session_state.logs:
             if role == "user":
                 st.markdown(f'<div class="log-user">▶ {html.escape(text)}</div>', unsafe_allow_html=True)
             else:
-                st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.7; margin-bottom:14px;">{text}</div>')
+                st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.75; margin-bottom:14px;">{text}</div>')
 
     action = None
     if not st.session_state.has_acted:
@@ -420,7 +514,7 @@ with col_left:
                 detail = f"（発言内容：「{speech.strip()}」）" if speech.strip() else ""
                 action = f"{fixed_act}{detail}"
     else:
-        action = st.chat_input("行動を入力（例：ブルペンで投げ込む、打撃練習をする、同期と話す、監督にアピールする）")
+        action = st.chat_input("行動を入力（例：ブルペンで投げ込む、打撃練習をする、同期と話す）")
 
     if action:
         st.session_state.logs.append(("user", action))
@@ -446,7 +540,7 @@ with col_right:
     tab1, tab2 = st.tabs(["𝕏 ニュース & Xの反応", "👥 登場人物 & メモ"])
 
     with tab1:
-        news_box = st.container(height=530)
+        news_box = st.container(height=470)
         with news_box:
             if not st.session_state.has_acted or not st.session_state.articles:
                 st.info("最初の行動（抱負を述べる）を行うと、ここにニュースとXの反応が表示されます。")
@@ -468,7 +562,7 @@ with col_right:
 
     with tab2:
         if not st.session_state.characters:
-            st.info("チャットで「同期と話す」「監督と話す」「記者に取材される」などと入力すると人物が登場します。")
+            st.info("「同期と話す」「監督と話す」「記者に取材される」などと入力すると人物が登場します。")
         else:
             for char_name, desc in st.session_state.characters.items():
                 st.markdown(f"""
@@ -481,7 +575,7 @@ with col_right:
         st.markdown('<div class="card-box">', unsafe_allow_html=True)
         st.write("**プロフィールメモ**")
         st.caption(bio_disp or "未記入")
-        if st.button("1年目を終了して総括を見る"):
+        if st.button("1年目を終了して総括を見る", use_container_width=True):
             st.session_state.phase = "end"
             st.rerun()
         st.markdown('</div>', unsafe_allow_html=True)
@@ -490,7 +584,7 @@ if st.session_state.phase == "end":
     st.balloons()
     st.header(f"{name_disp} ルーキー1年目 シーズン終了")
     st.write(f"経過ターン：{st.session_state.turn} ターン")
-    if st.button("新しい選手で始める"):
+    if st.button("新しい選手で始める", use_container_width=True):
         for k in list(st.session_state.keys()):
             del st.session_state[k]
         st.rerun()
