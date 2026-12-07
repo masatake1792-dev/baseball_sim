@@ -33,6 +33,71 @@ class TurnResult(BaseModel):
     incoming_mail: IncomingMail = IncomingMail()
 
 
+TEAMS_DATA = {
+    "レパーズ": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 2位（Aクラス）",
+        "desc": "熱狂的なファンと強力な投手陣・鉄壁の守備を誇る人気球団。常に優勝争いを求められるプレッシャーの大きい環境。",
+    },
+    "ラビットズ": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 1位（リーグ優勝）",
+        "desc": "伝統と実績を誇るレッドリーグの盟主。連覇が至上命題であり、若手にも即戦力の結果が強く求められる常勝軍団。",
+    },
+    "スターズ": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 3位（Aクラス・日本一）",
+        "desc": "破壊力抜群の強力打線と華やかな攻撃野球が持ち味。打撃陣の層が厚く、レギュラー争いは熾烈。",
+    },
+    "フィッシャーズ": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 4位（Bクラス）",
+        "desc": "機動力と粘り強い守備、猛練習で知られる育成力の高い球団。若手の抜擢が多く、アピール次第で一軍のチャンスが広がる。",
+    },
+    "ペンギンズ": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 5位（Bクラス）",
+        "desc": "一発長打を秘めた打線が武器の攻撃型チーム。投手陣の再建が急務となっており、投手・野手ともに新戦力の台頭が期待されている。",
+    },
+    "スネークス": {
+        "league": "レッドリーグ",
+        "last_rank": "レッドリーグ 6位（最下位）",
+        "desc": "投手力を軸に守り勝つ野球を掲げる再建期の球団。得点力不足解消と世代交代がテーマで、ルーキーにも開幕一軍の門戸が開かれている。",
+    },
+    "サンダーバーズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 1位（リーグ優勝）",
+        "desc": "圧倒的な戦力と育成の厚みを誇るブルーリーグの常勝軍団。一軍・二軍ともに選手層が極めて厚く、一軍定着の壁は非常に高い。",
+    },
+    "フォクシーズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 2位（Aクラス）",
+        "desc": "若手主体のフレッシュな編成と大胆な采配で躍進中の勢いある球団。実力次第で新人にも積極的にチャンスが与えられる。",
+    },
+    "アルバトロス": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 3位（Aクラス）",
+        "desc": "熱い応援と勝負強さ、巧みな投手継投で上位に食い込む曲者揃いの球団。シーズンを通した総力戦が特徴。",
+    },
+    "クロウズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 4位（Bクラス）",
+        "desc": "ベテランと中堅のバランスが取れた実力派球団。Aクラス返り咲きに向け、投打の底上げを担う新戦力が求められている。",
+    },
+    "バイソンズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 5位（Bクラス）",
+        "desc": "高いポテンシャルを誇る若手投手陣が魅力の球団。王座奪還へ向け、打線の活性化と投打の噛み合わせがカギを握る。",
+    },
+    "チーターズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "ブルーリーグ 6位（最下位）",
+        "desc": "身体能力の高い選手と強力投手陣の芽を擁する再建期の球団。悔しい最下位からの巻き返しへ、新人の突き上げが強く期待されている。",
+    },
+}
+
+TEAM_NAMES = list(TEAMS_DATA.keys())
+
 FIXED_TURNS = {
     1: {
         "date": "2027-01-10",
@@ -120,7 +185,7 @@ def get_season_phase(d: date) -> tuple[str, str]:
         return "公式戦（序盤戦）", "ペナントレース序盤。一軍定着や二軍での調整が続く時期。"
     if m == 6:
         if day <= 20:
-            return "セ・パ交流戦", "他リーグ球団との交流戦期間。"
+            return "レッド・ブルー交流戦", "他リーグ球団との交流戦期間。"
         return "公式戦（リーグ戦再開）", "交流戦を終えリーグ戦が再開する時期。"
     if m == 7:
         if 18 <= day <= 24:
@@ -260,7 +325,7 @@ def sync_local_storage(save_json_str: str):
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v9", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v10", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -273,14 +338,9 @@ def clear_local_storage():
         """
         <script>
         try {
-            window.localStorage.removeItem("rookie_sim_autosave_v9");
-            window.localStorage.removeItem("rookie_sim_autosave_v8");
-            window.localStorage.removeItem("rookie_sim_autosave_v7");
-            window.localStorage.removeItem("rookie_sim_autosave_v6");
-            window.localStorage.removeItem("rookie_sim_autosave_v5");
-            window.localStorage.removeItem("rookie_sim_autosave_v4");
-            window.localStorage.removeItem("rookie_sim_autosave_v3");
-            window.localStorage.removeItem("rookie_sim_autosave_v2");
+            for (let i = 2; i <= 10; i++) {
+                window.localStorage.removeItem("rookie_sim_autosave_v" + i);
+            }
         } catch (e) {}
         </script>
         """,
@@ -294,7 +354,7 @@ def trigger_local_storage_load():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v9");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v10");
                 if (!raw) {
                     const url = new URL(window.parent.location.href);
                     url.searchParams.set("ls_missing", "1");
@@ -391,7 +451,7 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
         "name": "",
         "num": "",
         "pos": "投手",
-        "team": "",
+        "team": TEAM_NAMES[0],
         "draft": "",
         "bio": "",
     }
@@ -559,6 +619,32 @@ ul[role="listbox"] li {
     color: #64748b;
     margin-top: 3px;
 }
+.rank-info-box {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    border-radius: 14px;
+    padding: 10px 14px;
+    margin-top: 26px;
+    margin-bottom: 8px;
+}
+.rank-info-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+}
+.rank-info-value {
+    font-size: 15px;
+    font-weight: 800;
+    color: #1d4ed8;
+    margin-top: 2px;
+}
+.rank-info-desc {
+    font-size: 12px;
+    color: #475569;
+    margin-top: 4px;
+    line-height: 1.5;
+}
 .date-pill-row {
     display: flex;
     align-items: center;
@@ -597,20 +683,6 @@ ul[role="listbox"] li {
     margin-bottom: 10px;
     font-size: 13px;
     color: #1e293b;
-}
-.line-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background-color: #ef4444;
-    color: #ffffff;
-    font-size: 11px;
-    font-weight: 800;
-    line-height: 1;
-    padding: 2px 5px;
-    border-radius: 999px;
-    margin-left: 4px;
-    vertical-align: middle;
 }
 .story-card {
     background-color: #ffffff;
@@ -860,6 +932,9 @@ ul[role="listbox"] li {
         font-size: 11px !important;
         padding: 0 5px !important;
     }
+    .rank-info-box {
+        margin-top: 6px;
+    }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -876,7 +951,7 @@ if "init" not in st.session_state:
         "name": "",
         "num": "",
         "pos": "投手",
-        "team": "",
+        "team": TEAM_NAMES[0],
         "draft": "",
         "bio": "",
     }
@@ -933,6 +1008,15 @@ def generate_turn(
     cur_d = date.fromisoformat(current_date_str)
     cur_phase, cur_desc = get_season_phase(cur_d)
 
+    team_name = profile.get("team") or "レパーズ"
+    team_meta = TEAMS_DATA.get(team_name, {
+        "league": "レッドリーグ",
+        "last_rank": "不明",
+        "desc": "",
+    })
+    red_teams = "・".join([k for k, v in TEAMS_DATA.items() if v["league"] == "レッドリーグ"])
+    blue_teams = "・".join([k for k, v in TEAMS_DATA.items() if v["league"] == "ブルーリーグ"])
+
     if skip_to_date_str:
         target_d = date.fromisoformat(skip_to_date_str)
         target_phase, target_desc = get_season_phase(target_d)
@@ -965,7 +1049,7 @@ def generate_turn(
         turn_guidance = (
             f"【現在の日付と時期】現在は {format_date_jp(current_date_str)}（{cur_phase}：{cur_desc}）。"
             f"日付は勝手には進まず、その日の出来事として描写すること。"
-            f"2027年NPBの年間行事（2月1日春季キャンプ開始、2月20日頃オープン戦、3月26日公式戦開幕、6月交流戦、7月オールスター、10月CS・日本シリーズ、11月秋季キャンプ・契約更改）に沿った季節感・状況を自然に反映すること。"
+            f"2027年シーズンの年間行事（2月1日春季キャンプ開始、2月20日頃オープン戦、3月26日公式戦開幕、6月レッド・ブルー交流戦、7月オールスター、10月CS・日本シリーズ、11月秋季キャンプ・契約更改）に沿った季節感・状況を自然に反映すること。"
         )
 
     history_lines = []
@@ -982,9 +1066,13 @@ def generate_turn(
     prompt = f"""
 あなたはプロ野球ルーキー1年目（2027年シーズン・ターン無制限）の青春・スポーツ小説およびネットニュース・X（旧Twitter）反応・登場人物メール生成エンジンです。
 
-【完全架空化の絶対ルール】
-- 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球団名、リーグ名、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
-- 実在のプロ野球選手、実在の監督・コーチ、実在の球団名・球場名・メディア名は一切登場させないこと。
+【完全架空化・12球団設定の絶対ルール】
+- プロ野球は「レッドリーグ」と「ブルーリーグ」の2リーグ制（各6球団・計12球団）で構成される。
+  - レッドリーグ（6球団）：{red_teams}
+  - ブルーリーグ（6球団）：{blue_teams}
+- 対戦相手や他球団を出す場合は必ず上記12球団の名称のみを使うこと。
+- 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
+- 実在のプロ野球選手、実在の監督・コーチ、実在の球団名（阪神・巨人・ソフトバンク等）・セ/パ表記・実在球場名・実在メディア名は一切登場させないこと。
 
 【ポジション・野球用語の厳格な整合性ルール】
 - 主人公のポジションは「{profile['pos']}」である。主人公を別の守備位置として扱わないこと。
@@ -998,7 +1086,8 @@ def generate_turn(
 【主人公プロフィール】
 名前: {profile['name'] or 'ルーキー'}（背番号: {num_label}）
 ポジション: {profile['pos']}
-所属球団: {profile['team'] or '未定'}
+所属球団: {team_name}（{team_meta['league']} ／ 昨年順位：{team_meta['last_rank']}）
+球団カラー・背景: {team_meta['desc']}
 ドラフト: {profile['draft'] or '未定'}
 経歴・特徴: {profile['bio'] or 'なし'}
 
@@ -1018,7 +1107,7 @@ def generate_turn(
 {action}
 
 【厳守ルール】
-- story: 必ず{story_len_rule}にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
+- story: 必ず{story_len_rule}にまとめる。所属球団の昨年順位やチーム状況も自然に織り込みつつ、情景描写と会話を交えて次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
 - new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定（選手なら必ずポジション込み）。不要なら空文字。
 - incoming_mail: ストーリーや行動に応じて、登場人物（同期・コーチ・スカウト・番記者・家族や旧友など）から主人公宛てに届くメールを1通生成すること。
   - sender: 差出人の架空の名前（既出人物がいればその名前や新しい架空人物名）
@@ -1133,31 +1222,50 @@ if st.session_state.phase == "profile":
         st.rerun()
 
     with st.container():
+        c_t1, c_t2 = st.columns([1.15, 1.35])
+        saved_team = st.session_state.profile.get("team", TEAM_NAMES[0])
+        default_team_idx = TEAM_NAMES.index(saved_team) if saved_team in TEAM_NAMES else 0
+        with c_t1:
+            team = st.selectbox(
+                "所属球団（12球団から選択）",
+                TEAM_NAMES,
+                index=default_team_idx,
+                format_func=lambda t: f"{t}（{TEAMS_DATA[t]['league']}）",
+            )
+        team_info = TEAMS_DATA[team]
+        with c_t2:
+            st.markdown(f"""
+            <div class="rank-info-box">
+                <div class="rank-info-label">昨年の順位（2026年シーズン）</div>
+                <div class="rank-info-value">{html.escape(team_info['last_rank'])}</div>
+                <div class="rank-info-desc">{html.escape(team_info['desc'])}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
         c1, c2 = st.columns(2)
         with c1:
             name = st.text_input("選手名", st.session_state.profile.get("name", ""))
             num = st.text_input("背番号", st.session_state.profile.get("num", ""), placeholder="例：18")
-            pos = st.selectbox("ポジション", ["投手", "捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手"])
         with c2:
-            team = st.text_input("所属球団", st.session_state.profile.get("team", ""))
-            draft = st.text_input("ドラフト順位", st.session_state.profile.get("draft", ""))
+            pos = st.selectbox("ポジション", ["投手", "捕手", "一塁手", "二塁手", "三塁手", "遊撃手", "外野手"])
+            draft = st.text_input("ドラフト順位", st.session_state.profile.get("draft", ""), placeholder="例：ドラフト1位")
         bio = st.text_area("経歴・プレースタイル・背景", st.session_state.profile.get("bio", ""))
+
         if st.button("2027年ルーキーシーズンを開始する", type="primary", use_container_width=True):
             name_val = name.strip() or "ルーキー"
             num_val = num.strip()
-            team_val = team.strip() or "架空球団"
             draft_val = draft.strip() or "新人"
             st.session_state.profile.update({
                 "name": name_val,
                 "num": num_val,
                 "pos": pos,
-                "team": team_val,
+                "team": team,
                 "draft": draft_val,
                 "bio": bio,
             })
             num_text = f"（背番号#{num_val}）" if num_val else ""
             opening_raw = (
-                f"【2027年1月10日・入団会見】{team_val}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
+                f"【2027年1月10日・入団会見】昨年{team_info['last_rank']}の{team}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
                 f"無数のフラッシュが焚かれる会見場で、東都スポーツWebの記者・佐伯がマイクを握り身を乗り出した。"
                 f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
             )
@@ -1170,7 +1278,7 @@ if st.session_state.phase == "profile":
                 "sender": "佐伯（東都スポーツWeb）",
                 "role": "担当番記者",
                 "subject": "入団会見おつかれさまです！",
-                "body": f"{name_val}選手、入団会見おつかれさまでした。これからの取材やキャンプの様子、また連絡させてもらいます！",
+                "body": f"{name_val}選手、{team}への入団会見おつかれさまでした。これからの取材やキャンプの様子、また連絡させてもらいます！",
                 "direction": "in",
                 "unread": True,
             }]
@@ -1187,7 +1295,9 @@ if st.session_state.phase == "profile":
 p = st.session_state.profile
 name_disp = p.get("name") or "ルーキー"
 num_disp = p.get("num", "")
-team_disp = p.get("team") or "架空球団"
+team_disp = p.get("team") or TEAM_NAMES[0]
+team_meta_disp = TEAMS_DATA.get(team_disp)
+team_sub_disp = f"{team_disp}（{team_meta_disp['league']}／昨年{team_meta_disp['last_rank'].split(' ')[-1]}）" if team_meta_disp else team_disp
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 bio_disp = p.get("bio", "")
@@ -1216,7 +1326,7 @@ sync_local_storage(export_save_json())
 st.markdown(f"""
 <div class="top-header-card">
     <div class="top-player-title">{html.escape(name_disp + num_badge)}</div>
-    <div class="top-player-sub">{html.escape(team_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ {st.session_state.turn}ターン目</div>
+    <div class="top-player-sub">{html.escape(team_sub_disp)} ｜ {html.escape(pos_disp)} ｜ {html.escape(draft_disp)} ｜ {st.session_state.turn}ターン目</div>
 </div>
 """, unsafe_allow_html=True)
 
