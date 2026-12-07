@@ -43,6 +43,39 @@ def format_novel_html(text: str) -> str:
     return "".join(html_blocks)
 
 
+def export_save_json() -> str:
+    data = {
+        "phase": st.session_state.get("phase", "play"),
+        "turn": st.session_state.get("turn", 1),
+        "has_acted": st.session_state.get("has_acted", False),
+        "profile": st.session_state.get("profile", {}),
+        "logs": st.session_state.get("logs", []),
+        "characters": st.session_state.get("characters", {}),
+        "articles": st.session_state.get("articles", []),
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def load_save_json(uploaded_file) -> bool:
+    try:
+        raw = uploaded_file.getvalue().decode("utf-8")
+        data = json.loads(raw)
+        if not isinstance(data, dict) or "profile" not in data or "logs" not in data:
+            return False
+        st.session_state.phase = data.get("phase", "play")
+        if st.session_state.phase == "profile":
+            st.session_state.phase = "play"
+        st.session_state.turn = int(data.get("turn", 1))
+        st.session_state.has_acted = bool(data.get("has_acted", False))
+        st.session_state.profile = data.get("profile", {})
+        st.session_state.logs = [tuple(item) for item in data.get("logs", [])]
+        st.session_state.characters = data.get("characters", {})
+        st.session_state.articles = data.get("articles", [])
+        return True
+    except Exception:
+        return False
+
+
 st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide")
 
 st.markdown("""
@@ -51,7 +84,11 @@ st.markdown("""
     background-color: #0e1117;
     color: #f3f4f6;
 }
-label, .stTextInput label, .stSelectbox label, .stTextArea label, .stChatInput label {
+[data-testid="stSidebar"] {
+    background-color: #161b22;
+    border-right: 1px solid #30363d;
+}
+label, .stTextInput label, .stSelectbox label, .stTextArea label, .stChatInput label, .stFileUploader label {
     color: #e5e7eb !important;
     font-weight: 600 !important;
     font-size: 15px !important;
@@ -198,7 +235,7 @@ if "init" not in st.session_state:
 
 
 def generate_turn(profile: dict, action: str, recent_logs: list, characters: dict) -> TurnResult:
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY") or st.secrets.get("GEMINI_API_KEY", "")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY が設定されていません。")
     client = genai.Client(api_key=api_key)
@@ -265,6 +302,16 @@ if st.session_state.phase == "profile":
         <div class="hero-sub">ルーキーイヤー1年間を生き抜くプロ野球選手体験シミュレーション</div>
     </div>
     """, unsafe_allow_html=True)
+
+    with st.expander("📂 セーブデータ（.json）から続きを再開する"):
+        up_init = st.file_uploader("保存したセーブファイルを選択", type=["json"], key="uploader_profile")
+        if up_init is not None:
+            if st.button("このデータで再開する", type="primary"):
+                if load_save_json(up_init):
+                    st.rerun()
+                else:
+                    st.error("セーブデータの形式が正しくありません。")
+
     with st.container():
         c1, c2 = st.columns(2)
         with c1:
@@ -311,6 +358,25 @@ pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 bio_disp = p.get("bio", "")
 num_badge = f'<span style="font-size:18px; color:#fbbf24;">#{html.escape(str(num_disp))}</span>' if num_disp else ""
+
+with st.sidebar:
+    st.subheader("💾 セーブ / ロード")
+    safe_name = re.sub(r'[\\/:*?"<>|]', "_", name_disp)
+    st.download_button(
+        label="現在の進行をセーブ (.json)",
+        data=export_save_json(),
+        file_name=f"rookie_save_{safe_name}_turn{st.session_state.turn}.json",
+        mime="application/json",
+        use_container_width=True,
+    )
+    st.divider()
+    up_side = st.file_uploader("セーブデータを読み込む", type=["json"], key="uploader_sidebar")
+    if up_side is not None:
+        if st.button("選択したデータをロード", use_container_width=True):
+            if load_save_json(up_side):
+                st.rerun()
+            else:
+                st.error("読み込みに失敗しました。")
 
 st.markdown(f"""
 <div class="hero-banner">
