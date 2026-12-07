@@ -72,6 +72,35 @@ NPB_2027_EVENT_MAP = dict(NPB_2027_EVENTS)
 
 WEEKDAY_JP = ["月", "火", "水", "木", "金", "土", "日"]
 
+CIRCLED_DIGITS = {
+    1: "①",
+    2: "②",
+    3: "③",
+    4: "④",
+    5: "⑤",
+    6: "⑥",
+    7: "⑦",
+    8: "⑧",
+    9: "⑨",
+    10: "⑩",
+}
+
+
+def to_circled_badge(n: int) -> str:
+    if n <= 0:
+        return ""
+    return CIRCLED_DIGITS.get(n, f"({n})")
+
+
+def extract_log_plain_text(payload) -> str:
+    if isinstance(payload, tuple):
+        if len(payload) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(payload[0])):
+            inner = payload[1]
+        else:
+            inner = " ".join(str(x) for x in payload)
+        return re.sub(r"<[^>]+>", " ", str(inner)).strip()
+    return re.sub(r"<[^>]+>", " ", str(payload)).strip()
+
 
 def get_season_phase(d: date) -> tuple[str, str]:
     m, day = d.month, d.day
@@ -179,6 +208,7 @@ def export_save_json() -> str:
         "characters": st.session_state.get("characters", {}),
         "articles": st.session_state.get("articles", []),
         "mails": st.session_state.get("mails", []),
+        "unread_sns": st.session_state.get("unread_sns", 0),
     }
     return json.dumps(data, ensure_ascii=False)
 
@@ -194,10 +224,23 @@ def apply_save_data(data: dict) -> bool:
         st.session_state.game_date = data.get("game_date", "2027-01-10")
         st.session_state.cal_month = date.fromisoformat(st.session_state.game_date).month
         st.session_state.profile = data.get("profile", {})
-        st.session_state.logs = [tuple(item) for item in data.get("logs", [])]
+        loaded_logs = []
+        for item in data.get("logs", []):
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                role, payload = item[0], item[1]
+                if isinstance(payload, list):
+                    payload = tuple(payload)
+                loaded_logs.append((role, payload))
+        st.session_state.logs = loaded_logs
         st.session_state.characters = data.get("characters", {})
         st.session_state.articles = data.get("articles", [])
-        st.session_state.mails = data.get("mails", [])
+        loaded_mails = []
+        for m in data.get("mails", []):
+            if isinstance(m, dict):
+                m.setdefault("unread", False)
+                loaded_mails.append(m)
+        st.session_state.mails = loaded_mails
+        st.session_state.unread_sns = int(data.get("unread_sns", 0))
         return True
     except Exception:
         return False
@@ -217,7 +260,7 @@ def sync_local_storage(save_json_str: str):
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v7", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v8", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -230,6 +273,7 @@ def clear_local_storage():
         """
         <script>
         try {
+            window.localStorage.removeItem("rookie_sim_autosave_v8");
             window.localStorage.removeItem("rookie_sim_autosave_v7");
             window.localStorage.removeItem("rookie_sim_autosave_v6");
             window.localStorage.removeItem("rookie_sim_autosave_v5");
@@ -249,7 +293,7 @@ def trigger_local_storage_load():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v7");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v8");
                 if (!raw) {
                     const url = new URL(window.parent.location.href);
                     url.searchParams.set("ls_missing", "1");
@@ -354,11 +398,11 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.characters = {}
     st.session_state.articles = []
     st.session_state.mails = []
+    st.session_state.unread_sns = 0
 
 
 def render_month_calendar_html(year: int, month: int, current_date_str: str) -> str:
     first_day = date(year, month, 1)
-    # 日曜始まり（Sun=0, Mon=1, ..., Sat=6）
     start_offset = (first_day.weekday() + 1) % 7
     grid_start = first_day - timedelta(days=start_offset)
     cur_date = date.fromisoformat(current_date_str)
@@ -552,6 +596,20 @@ ul[role="listbox"] li {
     margin-bottom: 10px;
     font-size: 13px;
     color: #1e293b;
+}
+.line-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #ef4444;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 999px;
+    margin-left: 4px;
+    vertical-align: middle;
 }
 .story-card {
     background-color: #ffffff;
@@ -793,6 +851,7 @@ if "init" not in st.session_state:
     st.session_state.characters = {}
     st.session_state.articles = []
     st.session_state.mails = []
+    st.session_state.unread_sns = 0
     st.session_state.requested_ls_load = False
 
 if st.session_state.get("pending_clear_ls"):
@@ -876,7 +935,13 @@ def generate_turn(
             f"2027年NPBの年間行事（2月1日春季キャンプ開始、2月20日頃オープン戦、3月26日公式戦開幕、6月交流戦、7月オールスター、10月CS・日本シリーズ、11月秋季キャンプ・契約更改）に沿った季節感・状況を自然に反映すること。"
         )
 
-    history_text = "\n".join([f"{r}: {re.sub(r'<[^>]+>', ' ', t)}" for r, t in recent_logs[-6:]])
+    history_lines = []
+    for r, payload in recent_logs[-6:]:
+        plain = extract_log_plain_text(payload)
+        if plain:
+            history_lines.append(f"{r}: {plain}")
+    history_text = "\n".join(history_lines)
+
     char_text = "\n".join([f"- {k}: {v}" for k, v in characters.items()]) if characters else "なし"
     num_label = f"#{profile['num']}" if profile.get("num") else "未定"
     story_len_rule = "350〜450字程度（経過ダイジェストと到着日の場面）" if skip_to_date_str else "250〜330字程度（300字前後を目安）"
@@ -940,7 +1005,7 @@ def generate_turn(
     return result
 
 
-def render_bottom_tabs(current_tab: str, mail_count: int):
+def render_bottom_tabs(current_tab: str, unread_mail: int, unread_sns: int):
     st.markdown("---")
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
@@ -949,16 +1014,20 @@ def render_bottom_tabs(current_tab: str, mail_count: int):
             st.rerun()
         st.markdown('<div class="nav-label">ストーリー</div>', unsafe_allow_html=True)
     with c2:
-        mail_badge = f"✉️({mail_count})" if mail_count > 0 else "✉️"
-        if st.button(mail_badge, key="nav_mail", use_container_width=True, type="primary" if current_tab == "mail" else "secondary"):
+        if st.button("✉️", key="nav_mail", use_container_width=True, type="primary" if current_tab == "mail" else "secondary"):
             st.session_state.active_tab = "mail"
+            for m in st.session_state.mails:
+                m["unread"] = False
             st.rerun()
-        st.markdown('<div class="nav-label">メール</div>', unsafe_allow_html=True)
+        badge_html = f'<span class="line-badge">{to_circled_badge(unread_mail)}</span>' if unread_mail > 0 else ""
+        st.markdown(f'<div class="nav-label">メール{badge_html}</div>', unsafe_allow_html=True)
     with c3:
         if st.button("𝕏", key="nav_sns", use_container_width=True, type="primary" if current_tab == "sns" else "secondary"):
             st.session_state.active_tab = "sns"
+            st.session_state.unread_sns = 0
             st.rerun()
-        st.markdown('<div class="nav-label">SNS</div>', unsafe_allow_html=True)
+        sns_badge_html = f'<span class="line-badge">{to_circled_badge(unread_sns)}</span>' if unread_sns > 0 else ""
+        st.markdown(f'<div class="nav-label">SNS{sns_badge_html}</div>', unsafe_allow_html=True)
     with c4:
         if st.button("📅", key="nav_cal", use_container_width=True, type="primary" if current_tab == "cal" else "secondary"):
             st.session_state.active_tab = "cal"
@@ -1069,7 +1138,9 @@ if st.session_state.phase == "profile":
                 "subject": "入団会見おつかれさまです！",
                 "body": f"{name_val}選手、入団会見おつかれさまでした。これからの取材やキャンプの様子、また連絡させてもらいます！",
                 "direction": "in",
+                "unread": True,
             }]
+            st.session_state.unread_sns = 0
             st.session_state.turn = 1
             st.session_state.game_date = "2027-01-10"
             st.session_state.cal_month = 1
@@ -1094,6 +1165,17 @@ season_phase_name, season_phase_desc = get_season_phase(cur_date_obj)
 active_tab = st.session_state.get("active_tab", "story")
 if "cal_month" not in st.session_state:
     st.session_state.cal_month = cur_date_obj.month
+
+unread_mail_count = sum(1 for m in st.session_state.mails if m.get("direction") != "out" and m.get("unread"))
+unread_sns_count = int(st.session_state.get("unread_sns", 0))
+
+if active_tab == "mail" and unread_mail_count > 0:
+    for m in st.session_state.mails:
+        m["unread"] = False
+    unread_mail_count = 0
+if active_tab == "sns" and unread_sns_count > 0:
+    st.session_state.unread_sns = 0
+    unread_sns_count = 0
 
 sync_local_storage(export_save_json())
 
@@ -1127,18 +1209,18 @@ if active_tab == "story":
             if role == "user":
                 msg_text = payload[1] if isinstance(payload, tuple) else payload
                 st.markdown(
-                    f'<div class="user-bubble-wrap"><div class="user-bubble">{html.escape(msg_text)}</div></div>',
+                    f'<div class="user-bubble-wrap"><div class="user-bubble">{html.escape(str(msg_text))}</div></div>',
                     unsafe_allow_html=True,
                 )
             else:
-                if isinstance(payload, tuple):
+                if isinstance(payload, tuple) and len(payload) == 2:
                     ev_d_str, body_html = payload
-                    d_obj = date.fromisoformat(ev_d_str)
+                    d_obj = date.fromisoformat(str(ev_d_str))
                     _, p_name = get_season_phase(d_obj)
-                    badge_label = f"🕒 {format_date_jp(ev_d_str)}（{p_name}）"
+                    badge_label = f"🕒 {format_date_jp(str(ev_d_str))}（{p_name}）"
                 else:
                     badge_label = f"🕒 {format_date_jp(current_date_str)}"
-                    body_html = payload
+                    body_html = str(payload)
                 st.html(
                     f'<div class="story-card">'
                     f'<div class="story-date-badge">{html.escape(badge_label)}</div>'
@@ -1207,6 +1289,7 @@ if active_tab == "story":
                     "subject": res.incoming_mail.subject or "連絡",
                     "body": res.incoming_mail.body,
                     "direction": "in",
+                    "unread": True,
                 })
             if res.is_baseball_action and res.news_article.headline:
                 st.session_state.articles.insert(0, {
@@ -1215,6 +1298,7 @@ if active_tab == "story":
                     "media": res.news_article.media or "グラウンド速報",
                     "comments": res.news_article.comments or ["賛否両論が集まっている。"]
                 })
+                st.session_state.unread_sns = int(st.session_state.get("unread_sns", 0)) + 1
             st.session_state.turn = current_turn + 1
             st.session_state.game_date = next_date_str
             st.session_state.cal_month = date.fromisoformat(next_date_str).month
@@ -1240,6 +1324,7 @@ elif active_tab == "mail":
                     "subject": f"{to_person}へのメッセージ",
                     "body": mail_text.strip(),
                     "direction": "out",
+                    "unread": False,
                 })
                 st.rerun()
 
@@ -1379,7 +1464,7 @@ elif active_tab == "info":
         st.rerun()
 
 
-render_bottom_tabs(active_tab, len(st.session_state.mails))
+render_bottom_tabs(active_tab, unread_mail_count, unread_sns_count)
 
 
 if st.session_state.phase == "end":
