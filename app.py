@@ -147,15 +147,47 @@ def trigger_local_storage_load():
     )
 
 
-def reset_session_for_new_game(clear_storage: bool = False):
-    if clear_storage:
-        clear_local_storage()
+def scroll_log_to_bottom():
+    components.html(
+        """
+        <script>
+        (function() {
+            function scrollBottom() {
+                try {
+                    const doc = window.parent.document;
+                    const anchor = doc.getElementById("log-bottom-anchor");
+                    if (anchor) {
+                        anchor.scrollIntoView({ behavior: "auto", block: "end" });
+                        let el = anchor.parentElement;
+                        while (el) {
+                            const style = window.parent.getComputedStyle(el);
+                            if ((style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight > el.clientHeight) {
+                                el.scrollTop = el.scrollHeight;
+                                break;
+                            }
+                            el = el.parentElement;
+                        }
+                    }
+                } catch (e) {}
+            }
+            scrollBottom();
+            setTimeout(scrollBottom, 120);
+            setTimeout(scrollBottom, 350);
+        })();
+        </script>
+        """,
+        height=0,
+    )
+
+
+def reset_session_for_new_game(clear_storage: bool = True):
     for k in list(st.session_state.keys()):
         del st.session_state[k]
     st.session_state.init = True
     st.session_state.phase = "profile"
     st.session_state.turn = 1
     st.session_state.has_acted = False
+    st.session_state.pending_clear_ls = clear_storage
     st.session_state.profile = {
         "name": "",
         "num": "",
@@ -342,6 +374,7 @@ if "init" not in st.session_state:
     st.session_state.phase = "start"
     st.session_state.turn = 1
     st.session_state.has_acted = False
+    st.session_state.pending_clear_ls = False
     st.session_state.profile = {
         "name": "",
         "num": "",
@@ -353,7 +386,10 @@ if "init" not in st.session_state:
     st.session_state.logs = []
     st.session_state.characters = {}
     st.session_state.articles = []
-    st.session_state.requested_ls_load = False
+
+if st.session_state.get("pending_clear_ls"):
+    clear_local_storage()
+    st.session_state.pending_clear_ls = False
 
 ls_param = st.query_params.get("ls_data")
 ls_missing = st.query_params.get("ls_missing")
@@ -456,7 +492,7 @@ if st.session_state.phase == "start":
     c_new, c_cont = st.columns(2)
     with c_new:
         if st.button("🆕 はじめから", type="primary", use_container_width=True):
-            reset_session_for_new_game(clear_storage=False)
+            reset_session_for_new_game(clear_storage=True)
             st.rerun()
     with c_cont:
         if st.button("▶️ つづきから（自動保存）", use_container_width=True):
@@ -563,7 +599,7 @@ with st.sidebar:
                 st.error("読み込みに失敗しました。")
     st.divider()
     if st.button("🆕 最初からやり直す", use_container_width=True):
-        reset_session_for_new_game(clear_storage=False)
+        reset_session_for_new_game(clear_storage=True)
         st.rerun()
 
 st.markdown(f"""
@@ -597,6 +633,8 @@ with col_left:
                 st.markdown(f'<div class="log-user">▶ {html.escape(text)}</div>', unsafe_allow_html=True)
             else:
                 st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.75; margin-bottom:14px;">{text}</div>')
+        st.markdown('<div id="log-bottom-anchor" style="height: 1px;"></div>', unsafe_allow_html=True)
+    scroll_log_to_bottom()
 
     action = None
     if not st.session_state.has_acted:
