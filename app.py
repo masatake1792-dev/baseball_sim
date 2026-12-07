@@ -63,7 +63,7 @@ def apply_save_data(data: dict) -> bool:
         if not isinstance(data, dict) or "profile" not in data or "logs" not in data:
             return False
         st.session_state.phase = data.get("phase", "play")
-        if st.session_state.phase == "profile":
+        if st.session_state.phase in ("start", "profile"):
             st.session_state.phase = "play"
         st.session_state.turn = int(data.get("turn", 1))
         st.session_state.has_acted = bool(data.get("has_acted", False))
@@ -98,26 +98,45 @@ def sync_local_storage(save_json_str: str):
     )
 
 
-def restore_from_local_storage():
-    if st.session_state.get("ls_checked"):
-        return
-    st.session_state.ls_checked = True
+def clear_local_storage():
+    components.html(
+        """
+        <script>
+        try {
+            window.localStorage.removeItem("rookie_sim_autosave_v2");
+        } catch (e) {}
+        </script>
+        """,
+        height=0,
+    )
+
+
+def trigger_local_storage_load():
     components.html(
         """
         <script>
         (function() {
             try {
                 const raw = window.localStorage.getItem("rookie_sim_autosave_v2");
-                if (!raw) return;
+                if (!raw) {
+                    const url = new URL(window.parent.location.href);
+                    url.searchParams.set("ls_missing", "1");
+                    window.parent.location.replace(url.toString());
+                    return;
+                }
                 const url = new URL(window.parent.location.href);
-                if (url.searchParams.has("ls_data")) return;
+                url.searchParams.delete("ls_missing");
                 const bytes = new TextEncoder().encode(raw);
                 let bin = "";
                 for (let i = 0; i < bytes.length; i++) {
                     bin += String.fromCharCode(bytes[i]);
                 }
-                const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-                if (b64.length > 180000) return;
+                const b64 = btoa(bin).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+                if (b64.length > 180000) {
+                    url.searchParams.set("ls_too_large", "1");
+                    window.parent.location.replace(url.toString());
+                    return;
+                }
                 url.searchParams.set("ls_data", b64);
                 window.parent.location.replace(url.toString());
             } catch (e) {}
@@ -126,6 +145,28 @@ def restore_from_local_storage():
         """,
         height=0,
     )
+
+
+def reset_session_for_new_game(clear_storage: bool = False):
+    if clear_storage:
+        clear_local_storage()
+    for k in list(st.session_state.keys()):
+        del st.session_state[k]
+    st.session_state.init = True
+    st.session_state.phase = "profile"
+    st.session_state.turn = 1
+    st.session_state.has_acted = False
+    st.session_state.profile = {
+        "name": "",
+        "num": "",
+        "pos": "投手",
+        "team": "",
+        "draft": "",
+        "bio": "",
+    }
+    st.session_state.logs = []
+    st.session_state.characters = {}
+    st.session_state.articles = []
 
 
 st.set_page_config(page_title="ROOKIE 1ST YEAR SIMULATOR", layout="wide")
@@ -298,8 +339,7 @@ button[data-baseweb="tab"] p {
 
 if "init" not in st.session_state:
     st.session_state.init = True
-    st.session_state.ls_checked = False
-    st.session_state.phase = "profile"
+    st.session_state.phase = "start"
     st.session_state.turn = 1
     st.session_state.has_acted = False
     st.session_state.profile = {
@@ -313,21 +353,31 @@ if "init" not in st.session_state:
     st.session_state.logs = []
     st.session_state.characters = {}
     st.session_state.articles = []
+    st.session_state.requested_ls_load = False
 
 ls_param = st.query_params.get("ls_data")
+ls_missing = st.query_params.get("ls_missing")
+ls_too_large = st.query_params.get("ls_too_large")
+
 if ls_param and not st.session_state.get("ls_applied"):
     try:
         padded = ls_param + "=" * (-len(ls_param) % 4)
         decoded_str = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
         if apply_save_data(json.loads(decoded_str)):
             st.session_state.ls_applied = True
+            st.session_state.requested_ls_load = False
             st.query_params.clear()
             st.rerun()
     except Exception:
         st.query_params.clear()
-
-if st.session_state.phase == "profile" and not st.session_state.get("ls_checked"):
-    restore_from_local_storage()
+elif ls_missing or ls_too_large:
+    st.session_state.requested_ls_load = False
+    st.session_state.ls_status_msg = (
+        "ブラウザに自動保存されたデータが見つかりませんでした。バックアップJSONから読み込むか「はじめから」を選んでください。"
+        if ls_missing
+        else "進行ログが大きすぎるため自動復元できませんでした。バックアップJSONから読み込んでください。"
+    )
+    st.query_params.clear()
 
 
 def generate_turn(profile: dict, action: str, recent_logs: list, characters: dict) -> TurnResult:
@@ -391,7 +441,7 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
     return result
 
 
-if st.session_state.phase == "profile":
+if st.session_state.phase == "start":
     st.markdown("""
     <div class="hero-banner">
         <div class="hero-title">PRO BASEBALL ROOKIE SIMULATOR</div>
@@ -399,14 +449,47 @@ if st.session_state.phase == "profile":
     </div>
     """, unsafe_allow_html=True)
 
-    with st.expander("📂 セーブデータ（.json）から続きを再開する"):
-        up_init = st.file_uploader("保存したセーブファイルを選択", type=["json"], key="uploader_profile")
+    if st.session_state.get("ls_status_msg"):
+        st.warning(st.session_state.ls_status_msg)
+        st.session_state.ls_status_msg = ""
+
+    c_new, c_cont = st.columns(2)
+    with c_new:
+        if st.button("🆕 はじめから", type="primary", use_container_width=True):
+            reset_session_for_new_game(clear_storage=False)
+            st.rerun()
+    with c_cont:
+        if st.button("▶️ つづきから（自動保存）", use_container_width=True):
+            st.session_state.requested_ls_load = True
+            st.rerun()
+
+    if st.session_state.get("requested_ls_load"):
+        st.info("ブラウザの自動保存データを確認しています...")
+        trigger_local_storage_load()
+
+    with st.expander("📂 セーブデータ（.json）ファイルから続きを再開する"):
+        up_init = st.file_uploader("保存したセーブファイルを選択", type=["json"], key="uploader_start")
         if up_init is not None:
-            if st.button("このデータで再開する", type="primary", use_container_width=True):
+            if st.button("このファイルで再開する", type="primary", use_container_width=True):
                 if load_save_json(up_init):
                     st.rerun()
                 else:
                     st.error("セーブデータの形式が正しくありません。")
+
+    st.stop()
+
+
+if st.session_state.phase == "profile":
+    st.markdown("""
+    <div class="hero-banner">
+        <div class="hero-title">PRO BASEBALL ROOKIE SIMULATOR</div>
+        <div class="hero-sub">新規ルーキープロフィール作成</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    if st.button("⬅ タイトル（「はじめから / つづきから」）に戻る"):
+        st.session_state.phase = "start"
+        st.rerun()
 
     with st.container():
         c1, c2 = st.columns(2)
@@ -438,13 +521,15 @@ if st.session_state.phase == "profile":
                 f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
             )
             opening = format_novel_html(opening_raw)
-            st.session_state.logs.append(("sys", opening))
-            st.session_state.characters["佐伯（東都スポーツWeb記者）"] = "入団会見で最初に質問を投げかけたベテラン番記者。"
+            st.session_state.logs = [("sys", opening)]
+            st.session_state.characters = {"佐伯（東都スポーツWeb記者）": "入団会見で最初に質問を投げかけたベテラン番記者。"}
             st.session_state.articles = []
             st.session_state.has_acted = False
+            st.session_state.turn = 1
             st.session_state.phase = "play"
             st.rerun()
     st.stop()
+
 
 p = st.session_state.profile
 name_disp = p.get("name") or "ルーキー"
@@ -476,6 +561,10 @@ with st.sidebar:
                 st.rerun()
             else:
                 st.error("読み込みに失敗しました。")
+    st.divider()
+    if st.button("🆕 最初からやり直す", use_container_width=True):
+        reset_session_for_new_game(clear_storage=False)
+        st.rerun()
 
 st.markdown(f"""
 <div class="hero-banner">
@@ -590,10 +679,5 @@ if st.session_state.phase == "end":
     st.header(f"{name_disp} ルーキー1年目 シーズン終了")
     st.write(f"経過ターン：{st.session_state.turn} ターン")
     if st.button("新しい選手で始める", use_container_width=True):
-        components.html(
-            """<script>try { window.localStorage.removeItem("rookie_sim_autosave_v2"); } catch (e) {}</script>""",
-            height=0,
-        )
-        for k in list(st.session_state.keys()):
-            del st.session_state[k]
+        reset_session_for_new_game(clear_storage=True)
         st.rerun()
