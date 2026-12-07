@@ -148,7 +148,7 @@ def format_date_jp(date_str: str) -> str:
 
 
 def parse_skip_date(action_text: str, current_date_str: str) -> str | None:
-    skip_keywords = ("スキップ", "進め", "飛ば", "移動", "ワープ", "まで")
+    skip_keywords = ("スキップ", "進め", "飛ば", "移動", "ワープ", "まで", "迎える", "翌日", "翌朝")
     if not any(k in action_text for k in skip_keywords):
         return None
     m = re.search(r"(?:2027年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*日", action_text)
@@ -260,7 +260,7 @@ def sync_local_storage(save_json_str: str):
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v8", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v9", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -273,6 +273,7 @@ def clear_local_storage():
         """
         <script>
         try {
+            window.localStorage.removeItem("rookie_sim_autosave_v9");
             window.localStorage.removeItem("rookie_sim_autosave_v8");
             window.localStorage.removeItem("rookie_sim_autosave_v7");
             window.localStorage.removeItem("rookie_sim_autosave_v6");
@@ -293,7 +294,7 @@ def trigger_local_storage_load():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v8");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v9");
                 if (!raw) {
                     const url = new URL(window.parent.location.href);
                     url.searchParams.set("ls_missing", "1");
@@ -812,13 +813,40 @@ ul[role="listbox"] li {
     color: #92400e;
     background-color: #fef3c7;
 }
-.nav-label {
-    text-align: center;
-    font-size: 11px;
-    font-weight: 600;
-    color: #475569;
-    margin-top: -3px;
-    margin-bottom: 6px;
+.bottom-nav-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background-color: #f8faff;
+    border-top: 1px solid #e2e8f0;
+    padding: 8px 6px 6px 6px;
+    margin-top: 10px;
+}
+.nav-item-btn > button {
+    min-height: 40px !important;
+    height: 40px !important;
+    padding: 0 8px !important;
+    border-radius: 999px !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    background-color: transparent !important;
+    border: 1.5px solid transparent !important;
+    color: #334155 !important;
+    box-shadow: none !important;
+    white-space: nowrap !important;
+}
+.nav-item-btn > button:hover {
+    background-color: #e8eefc !important;
+    color: #1d4ed8 !important;
+    border-color: transparent !important;
+}
+.nav-item-btn-active > button,
+.nav-item-btn-active > button:hover {
+    background-color: #dce6ff !important;
+    color: #2563eb !important;
+    border: 1.5px solid #93b4ff !important;
+    box-shadow: none !important;
 }
 @media (max-width: 768px) {
     .cal-cell {
@@ -827,6 +855,10 @@ ul[role="listbox"] li {
     }
     .cal-tag {
         font-size: 8.5px;
+    }
+    .nav-item-btn > button {
+        font-size: 11px !important;
+        padding: 0 5px !important;
     }
 }
 </style>
@@ -954,6 +986,15 @@ def generate_turn(
 - 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球団名、リーグ名、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
 - 実在のプロ野球選手、実在の監督・コーチ、実在の球団名・球場名・メディア名は一切登場させないこと。
 
+【ポジション・野球用語の厳格な整合性ルール】
+- 主人公のポジションは「{profile['pos']}」である。主人公を別の守備位置として扱わないこと。
+- 登場人物のポジション・役割・守備用語を絶対に混同しないこと：
+  - 「右腕」「左腕」「先発」「中継ぎ」「抑え」「マウンド」「ブルペンで投げる」は「投手」専用。捕手や野手に「右腕」「左腕」と付けないこと。
+  - 「スタメンマスク」「リード」「盗塁阻止」「ブロッキング」「捕球して二塁へ送球」は「捕手」専用。投手に「スタメンマスク」と言わせないこと。
+  - 「二遊間」「ショート」「セカンド」「サード」「ファースト」「外野守備」「フライを処理」などは該当する野手ポジションと一致させること。
+- 新しい選手を出す場合、new_character_desc には必ず「投手（右投げ/左投げ）」「捕手」「内野手（遊撃手など）」「外野手」のようにポジションを明記し、以降もそのポジションと矛盾しない描写にすること。
+- 物語中の日付表現は必ず現在の日付（{format_date_jp(skip_to_date_str or current_date_str)}）と一致させ、勝手に別の日付へ飛ばないこと。
+
 【主人公プロフィール】
 名前: {profile['name'] or 'ルーキー'}（背番号: {num_label}）
 ポジション: {profile['pos']}
@@ -963,7 +1004,7 @@ def generate_turn(
 
 【現在のカレンダー】
 ターン: {turn_num}ターン目
-現在日付: {format_date_jp(current_date_str)}
+現在日付: {format_date_jp(skip_to_date_str or current_date_str)}
 時期: {cur_phase}
 {turn_guidance}
 
@@ -978,7 +1019,7 @@ def generate_turn(
 
 【厳守ルール】
 - story: 必ず{story_len_rule}にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
-- new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定。不要なら空文字。
+- new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定（選手なら必ずポジション込み）。不要なら空文字。
 - incoming_mail: ストーリーや行動に応じて、登場人物（同期・コーチ・スカウト・番記者・家族や旧友など）から主人公宛てに届くメールを1通生成すること。
   - sender: 差出人の架空の名前（既出人物がいればその名前や新しい架空人物名）
   - role: 差出人の立場・関係（例：同期ルーキー、担当スカウト、打撃コーチ、番記者、高校時代の友人など）
@@ -997,7 +1038,7 @@ def generate_turn(
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=TurnResult,
-            temperature=0.9,
+            temperature=0.85,
             max_output_tokens=1300,
         ),
     )
@@ -1007,38 +1048,30 @@ def generate_turn(
 
 
 def render_bottom_tabs(current_tab: str, unread_mail: int, unread_sns: int):
-    st.markdown("---")
-    c1, c2, c3, c4, c5 = st.columns(5)
-    with c1:
-        if st.button("📖", key="nav_story", use_container_width=True, type="primary" if current_tab == "story" else "secondary"):
-            st.session_state.active_tab = "story"
-            st.rerun()
-        st.markdown('<div class="nav-label">ストーリー</div>', unsafe_allow_html=True)
-    with c2:
-        if st.button("✉️", key="nav_mail", use_container_width=True, type="primary" if current_tab == "mail" else "secondary"):
-            st.session_state.active_tab = "mail"
-            for m in st.session_state.mails:
-                m["unread"] = False
-            st.rerun()
-        badge_html = f'<span class="line-badge">{to_circled_badge(unread_mail)}</span>' if unread_mail > 0 else ""
-        st.markdown(f'<div class="nav-label">メール{badge_html}</div>', unsafe_allow_html=True)
-    with c3:
-        if st.button("𝕏", key="nav_sns", use_container_width=True, type="primary" if current_tab == "sns" else "secondary"):
-            st.session_state.active_tab = "sns"
-            st.session_state.unread_sns = 0
-            st.rerun()
-        sns_badge_html = f'<span class="line-badge">{to_circled_badge(unread_sns)}</span>' if unread_sns > 0 else ""
-        st.markdown(f'<div class="nav-label">SNS{sns_badge_html}</div>', unsafe_allow_html=True)
-    with c4:
-        if st.button("📅", key="nav_cal", use_container_width=True, type="primary" if current_tab == "cal" else "secondary"):
-            st.session_state.active_tab = "cal"
-            st.rerun()
-        st.markdown('<div class="nav-label">カレンダー</div>', unsafe_allow_html=True)
-    with c5:
-        if st.button("⚙️", key="nav_info", use_container_width=True, type="primary" if current_tab == "info" else "secondary"):
-            st.session_state.active_tab = "info"
-            st.rerun()
-        st.markdown('<div class="nav-label">設定</div>', unsafe_allow_html=True)
+    st.markdown('<div class="bottom-nav-wrap">', unsafe_allow_html=True)
+    c1, c2, c3, c4, c5 = st.columns([1.25, 1.05, 0.95, 1.2, 0.95])
+    tabs = [
+        (c1, "story", "📖 ストーリー"),
+        (c2, "mail", f"✉️ メール {to_circled_badge(unread_mail)}" if unread_mail > 0 else "✉️ メール"),
+        (c3, "sns", f"𝕏 SNS {to_circled_badge(unread_sns)}" if unread_sns > 0 else "𝕏 SNS"),
+        (c4, "cal", "📅 カレンダー"),
+        (c5, "info", "⚙️ 設定"),
+    ]
+    for col, key, label in tabs:
+        is_act = current_tab == key
+        with col:
+            wrap_cls = "nav-item-btn nav-item-btn-active" if is_act else "nav-item-btn"
+            st.markdown(f'<div class="{wrap_cls}">', unsafe_allow_html=True)
+            if st.button(label, key=f"nav_{key}", use_container_width=True):
+                st.session_state.active_tab = key
+                if key == "mail":
+                    for m in st.session_state.mails:
+                        m["unread"] = False
+                elif key == "sns":
+                    st.session_state.unread_sns = 0
+                st.rerun()
+            st.markdown("</div>", unsafe_allow_html=True)
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 if st.session_state.phase == "start":
