@@ -206,6 +206,8 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
+STORAGE_KEY = "rookie_sim_autosave_v12"
+
 
 def to_circled_badge(n: int) -> str:
     if n <= 0:
@@ -224,16 +226,6 @@ def get_birthday_label(profile: dict) -> str:
     b_month = int(profile.get("birth_month", 4))
     b_day = int(profile.get("birth_day", 1))
     return f"{b_month}月{b_day}日"
-
-
-def get_entry_age_2027(origin: str) -> int:
-    if origin == "高卒":
-        return 18
-    if origin == "大卒":
-        return 22
-    if origin == "社会人":
-        return 24
-    return 21
 
 
 def extract_log_plain_text(payload) -> str:
@@ -367,7 +359,7 @@ def apply_save_data(data: dict) -> bool:
         if not isinstance(data, dict) or "profile" not in data or "logs" not in data:
             return False
         st.session_state.phase = data.get("phase", "play")
-        if st.session_state.phase in ("start", "profile"):
+        if st.session_state.phase not in ("play", "end"):
             st.session_state.phase = "play"
         st.session_state.turn = int(data.get("turn", 1))
         st.session_state.game_date = data.get("game_date", "2027-01-10")
@@ -402,21 +394,13 @@ def apply_save_data(data: dict) -> bool:
         return False
 
 
-def load_save_json(uploaded_file) -> bool:
-    try:
-        raw = uploaded_file.getvalue().decode("utf-8")
-        return apply_save_data(json.loads(raw))
-    except Exception:
-        return False
-
-
 def sync_local_storage(save_json_str: str):
     encoded = json.dumps(save_json_str, ensure_ascii=False)
     components.html(
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v11", {encoded});
+            window.localStorage.setItem("{STORAGE_KEY}", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -426,49 +410,53 @@ def sync_local_storage(save_json_str: str):
 
 def clear_local_storage():
     components.html(
-        """
+        f"""
         <script>
-        try {
-            for (let i = 2; i <= 11; i++) {
+        try {{
+            for (let i = 2; i <= 12; i++) {{
                 window.localStorage.removeItem("rookie_sim_autosave_v" + i);
-            }
-        } catch (e) {}
+            }}
+        }} catch (e) {{}}
         </script>
         """,
         height=0,
     )
 
 
-def trigger_local_storage_load():
+def trigger_auto_resume_check():
     components.html(
-        """
+        f"""
         <script>
-        (function() {
-            try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v11");
-                if (!raw) {
-                    const url = new URL(window.parent.location.href);
-                    url.searchParams.set("ls_missing", "1");
-                    window.parent.location.replace(url.toString());
-                    return;
-                }
+        (function() {{
+            try {{
+                const raw = window.localStorage.getItem("{STORAGE_KEY}");
                 const url = new URL(window.parent.location.href);
-                url.searchParams.delete("ls_missing");
+                if (!raw) {{
+                    if (url.searchParams.get("ls_checked") !== "empty") {{
+                        url.searchParams.set("ls_checked", "empty");
+                        window.parent.location.replace(url.toString());
+                    }}
+                    return;
+                }}
                 const bytes = new TextEncoder().encode(raw);
                 let bin = "";
-                for (let i = 0; i < bytes.length; i++) {
+                for (let i = 0; i < bytes.length; i++) {{
                     bin += String.fromCharCode(bytes[i]);
-                }
+                }}
                 const b64 = btoa(bin).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
-                if (b64.length > 180000) {
-                    url.searchParams.set("ls_too_large", "1");
-                    window.parent.location.replace(url.toString());
+                if (b64.length > 180000) {{
+                    if (url.searchParams.get("ls_checked") !== "large") {{
+                        url.searchParams.set("ls_checked", "large");
+                        window.parent.location.replace(url.toString());
+                    }}
                     return;
-                }
-                url.searchParams.set("ls_data", b64);
-                window.parent.location.replace(url.toString());
-            } catch (e) {}
-        })();
+                }}
+                if (!url.searchParams.get("ls_data")) {{
+                    url.searchParams.set("ls_data", b64);
+                    window.parent.location.replace(url.toString());
+                }}
+            }} catch (e) {{}}
+        }})();
         </script>
         """,
         height=0,
@@ -531,6 +519,8 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     for k in list(st.session_state.keys()):
         del st.session_state[k]
     st.session_state.init = True
+    st.session_state.boot_checked = True
+    st.session_state.ls_applied = True
     st.session_state.phase = target_phase
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
@@ -1061,12 +1051,15 @@ ul[role="listbox"] li {
 
 if "init" not in st.session_state:
     st.session_state.init = True
-    st.session_state.phase = "start"
+    st.session_state.boot_checked = False
+    st.session_state.ls_applied = False
+    st.session_state.phase = "profile"
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
     st.session_state.cal_month = 1
     st.session_state.active_tab = "story"
     st.session_state.pending_clear_ls = False
+    st.session_state.ls_status_msg = ""
     st.session_state.celebrated_bday_2027 = False
     st.session_state.profile = {
         "name": "",
@@ -1086,15 +1079,13 @@ if "init" not in st.session_state:
     st.session_state.articles = []
     st.session_state.mails = []
     st.session_state.unread_sns = 0
-    st.session_state.requested_ls_load = False
 
 if st.session_state.get("pending_clear_ls"):
     clear_local_storage()
     st.session_state.pending_clear_ls = False
 
 ls_param = st.query_params.get("ls_data")
-ls_missing = st.query_params.get("ls_missing")
-ls_too_large = st.query_params.get("ls_too_large")
+ls_checked = st.query_params.get("ls_checked")
 
 if ls_param and not st.session_state.get("ls_applied"):
     try:
@@ -1102,19 +1093,24 @@ if ls_param and not st.session_state.get("ls_applied"):
         decoded_str = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
         if apply_save_data(json.loads(decoded_str)):
             st.session_state.ls_applied = True
-            st.session_state.requested_ls_load = False
+            st.session_state.boot_checked = True
             st.query_params.clear()
             st.rerun()
+        else:
+            st.session_state.boot_checked = True
+            st.query_params.clear()
     except Exception:
+        st.session_state.boot_checked = True
         st.query_params.clear()
-elif ls_missing or ls_too_large:
-    st.session_state.requested_ls_load = False
-    st.session_state.ls_status_msg = (
-        "ブラウザに自動保存されたデータが見つかりませんでした。バックアップJSONから読み込むか「はじめから」を選んでください。"
-        if ls_missing
-        else "進行ログが大きすぎるため自動復元できませんでした。バックアップJSONから読み込んでください。"
-    )
+elif ls_checked in ("empty", "large"):
+    st.session_state.boot_checked = True
+    st.session_state.phase = "profile"
+    if ls_checked == "large":
+        st.session_state.ls_status_msg = "保存データが大きいため自動復元に失敗しました。設定からやり直しができます。"
     st.query_params.clear()
+elif not st.session_state.get("boot_checked") and not st.session_state.get("ls_applied"):
+    trigger_auto_resume_check()
+    st.stop()
 
 
 def generate_turn(
@@ -1153,14 +1149,14 @@ def generate_turn(
     birthday_instruction = ""
     if birthday_event_mode == "exact":
         birthday_instruction = (
-            f"\n【🎂 誕生日イベント発生（必須）】本日は主人公の誕生日（{bday_label}）である！"
-            f"練習の合間やロッカールーム・寮・ベンチ裏などで、同期ルーキーや先輩・チームメイトたちが主人公の誕生日をサプライズや温かい言葉でお祝いしてくれる場面を必ず物語に盛り込むこと！"
-            f"また、incoming_mail もチームメイト（同期や先輩）からのお祝いメッセージにすること。"
+            f"\n【誕生日イベント発生（必須）】本日は主人公の誕生日（{bday_label}）である。"
+            f"練習の合間やロッカールーム・寮・ベンチ裏などで、同期ルーキーや先輩・チームメイトたちが主人公の誕生日をお祝いしてくれる場面を必ず物語に盛り込むこと。"
+            f"また、incoming_mail もチームメイトからのお祝いメッセージにすること。"
         )
     elif birthday_event_mode == "passed":
         birthday_instruction = (
-            f"\n【🎂 誕生日イベント通過（必須）】この期間中の {format_date_jp(bday_2027_str)} に主人公は誕生日（{bday_label}）を迎えた！"
-            f"経過の中で、チームメイト（同期や先輩）たちがロッカーや寮・遠征先で主人公の誕生日をお祝いしてくれた温かいエピソードを必ず描写に入れること！"
+            f"\n【誕生日イベント通過（必須）】この期間中の {format_date_jp(bday_2027_str)} に主人公は誕生日（{bday_label}）を迎えた。"
+            f"経過の中で、チームメイトたちがロッカーや寮・遠征先で主人公の誕生日をお祝いしてくれたエピソードを必ず描写に入れること。"
             f"また、incoming_mail もチームメイトからのお祝いメッセージにすること。"
         )
 
@@ -1270,7 +1266,7 @@ def generate_turn(
   - subject: 短いメール件名
   - body: 今回の出来事や時期を踏まえた自然なメール本文（80〜150字程度、改行可）
 - is_baseball_action: 今回の行動が野球に少しでも関係する内容、または誕生日のお祝いイベントであれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
-- news_article: is_baseball_action が true の場合は必ず生成すること！
+- news_article: is_baseball_action が true の場合は必ず生成すること。
   - headline: 架空のスポーツニュース風のキャッチーな見出し
   - media: 完全に架空のスポーツメディア名
   - comments: 実際のXの野球タイムラインや引用RPのような短文ポストを4〜5件生成する。肯定一辺倒にせず、辛口批判・懐疑派・冷笑・大喜利・他球団ファンの煽り・ポジション争いの懸念・指標やフォームへのマニアックなツッコミを混ぜ、口語やネットスラング（草、w、定期、素材型すぎる、二軍で漬けろ等）を自然に使うこと。
@@ -1318,52 +1314,6 @@ def render_bottom_tabs(current_tab: str, unread_mail: int, unread_sns: int):
     st.markdown("</div>", unsafe_allow_html=True)
 
 
-if st.session_state.phase == "start":
-    st.markdown("""
-    <div class="top-header-card">
-        <div class="top-player-title">PRO BASEBALL ROOKIE SIMULATOR</div>
-        <div class="top-player-sub">2027年ルーキーイヤー1年間を生き抜くプロ野球選手体験シミュレーション</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    if st.session_state.get("ls_status_msg"):
-        st.info(st.session_state.ls_status_msg)
-        st.session_state.ls_status_msg = ""
-
-    if st.button("⛶ 全画面表示を試す", use_container_width=True):
-        request_fullscreen_js()
-
-    c_new, c_cont = st.columns(2)
-    with c_new:
-        if st.button("🆕 はじめから", type="primary", use_container_width=True):
-            reset_session_for_new_game(target_phase="profile", clear_storage=True)
-            st.rerun()
-    with c_cont:
-        if st.button("▶️ つづきから（自動保存）", use_container_width=True):
-            st.session_state.requested_ls_load = True
-            st.rerun()
-
-    if st.session_state.get("requested_ls_load"):
-        st.info("ブラウザの自動保存データを確認しています...")
-        trigger_local_storage_load()
-
-    with st.expander("📂 セーブデータ（.json）ファイルから続きを再開する"):
-        up_init = st.file_uploader("保存したセーブファイルを選択", type=["json"], key="uploader_start")
-        if up_init is not None:
-            if st.button("このファイルで再開する", type="primary", use_container_width=True):
-                if load_save_json(up_init):
-                    st.rerun()
-                else:
-                    st.error("セーブデータの形式が正しくありません。")
-
-    st.divider()
-    if st.button("🗑️ 保存されているセーブデータを削除する", use_container_width=True):
-        clear_local_storage()
-        st.success("ブラウザ内の自動保存データを削除しました。")
-
-    st.stop()
-
-
 if st.session_state.phase == "profile":
     st.markdown("""
     <div class="top-header-card">
@@ -1372,9 +1322,9 @@ if st.session_state.phase == "profile":
     </div>
     """, unsafe_allow_html=True)
 
-    if st.button("⬅ タイトル（「はじめから / つづきから」）に戻る"):
-        st.session_state.phase = "start"
-        st.rerun()
+    if st.session_state.get("ls_status_msg"):
+        st.info(st.session_state.ls_status_msg)
+        st.session_state.ls_status_msg = ""
 
     with st.container():
         c_t1, c_t2 = st.columns([1.15, 1.35])
@@ -1787,40 +1737,23 @@ elif active_tab == "cal":
 
 
 elif active_tab == "info":
-    st.markdown('<div class="light-card"><strong style="font-size:16px;">⚙️ 設定・セーブ・登場人物</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="light-card"><strong style="font-size:16px;">⚙️ 設定・登場人物</strong></div>', unsafe_allow_html=True)
 
     if st.button("⛶ 全画面表示を試す", use_container_width=True):
         request_fullscreen_js()
 
-    st.markdown('<div class="light-card"><strong>💾 セーブ / ロード</strong></div>', unsafe_allow_html=True)
-    safe_name = re.sub(r'[\\/:*?"<>|]', "_", name_disp)
-    st.download_button(
-        label="バックアップを保存 (.json)",
-        data=export_save_json(),
-        file_name=f"rookie_save_{safe_name}_{current_date_str}.json",
-        mime="application/json",
-        use_container_width=True,
-    )
-    up_info = st.file_uploader("バックアップ (.json) を読み込む", type=["json"], key="uploader_info_tab")
-    if up_info is not None:
-        if st.button("選択したデータをロード", use_container_width=True):
-            if load_save_json(up_info):
-                st.session_state.active_tab = "story"
-                st.rerun()
-            else:
-                st.error("読み込みに失敗しました。")
-
+    st.markdown('<div class="light-card"><strong>🔄 やり直し・セーブ削除</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">進行はブラウザに自動保存されます。やり直すと現在の保存データは消去されます。</div></div>', unsafe_allow_html=True)
     c_r1, c_r2 = st.columns(2)
     with c_r1:
-        if st.button("🔄 やり直し", use_container_width=True):
+        if st.button("🔄 最初からやり直す", type="primary", use_container_width=True):
             reset_session_for_new_game(target_phase="profile", clear_storage=True)
             st.rerun()
     with c_r2:
         if st.button("🗑️ セーブ削除", use_container_width=True):
             reset_session_for_new_game(
-                target_phase="start",
+                target_phase="profile",
                 clear_storage=True,
-                notice="セーブデータを削除しました。",
+                notice="保存データを削除し、新規作成画面に戻りました。",
             )
             st.rerun()
 
