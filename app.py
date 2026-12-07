@@ -183,6 +183,7 @@ if "init" not in st.session_state:
     st.session_state.init = True
     st.session_state.phase = "profile"
     st.session_state.turn = 1
+    st.session_state.has_acted = False
     st.session_state.profile = {
         "name": "",
         "num": "",
@@ -232,7 +233,7 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
 【厳守ルール】
 - story: 必ず250〜330字程度（300字前後を目安）にまとめる。情景描写と会話を交え、次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
 - new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定。不要なら空文字。
-- is_baseball_action: 今回の行動が「練習・試合・キャンプ・ブルペン・打撃・取材・会見・契約・ファン対応・チームメイトや首脳陣との野球関連の交流」など野球に少しでも関係する行動であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
+- is_baseball_action: 今回の行動が「入団会見での抱負・練習・試合・キャンプ・ブルペン・打撃・取材・会見・契約・ファン対応・チームメイトや首脳陣との野球関連の交流」など野球に少しでも関係する行動であれば true にする。完全なプライベート（一人で寝る・買い物だけ等）なら false。
 - news_article: is_baseball_action が true の場合は必ず生成すること！
   - headline: 架空のスポーツニュース風のキャッチーな見出し（架空の球団名・架空の人物名・主人公の名前や背番号を使う）
   - media: 完全に架空のスポーツメディア名（例：東都スポーツWeb、パシフィック野球通信、グラウンド速報など）
@@ -288,18 +289,16 @@ if st.session_state.phase == "profile":
                 "bio": bio,
             })
             num_text = f"（背番号#{num_val}）" if num_val else ""
-            opening = format_novel_html(f"【入団会見】{team_val}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。")
+            opening_raw = (
+                f"【入団会見】{team_val}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
+                f"無数のフラッシュが焚かれる会見場で、東都スポーツWebの記者・佐伯がマイクを握り身を乗り出した。"
+                f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
+            )
+            opening = format_novel_html(opening_raw)
             st.session_state.logs.append(("sys", opening))
-            st.session_state.articles.insert(0, {
-                "headline": f"【{team_val}】{draft_val}・{name_val}{num_text}（{pos}）が入団会見「1年目から一軍の戦力になる」",
-                "media": "グラウンド速報ネット",
-                "comments": [
-                    f"ビッグマウスすぎんか？まず二軍で結果出してから言ってくれw",
-                    f"受け答えは堂々としてるけど、{team_val}の{pos}枠そんな甘くないぞ",
-                    f"期待はしてるけど過度な持ち上げはメディアの悪い癖、怪我だけするなよ",
-                    f"他球団ファンだけど{draft_val}でこれ取れたの普通に羨ましいわ"
-                ]
-            })
+            st.session_state.characters["佐伯（東都スポーツWeb記者）"] = "入団会見で最初に質問を投げかけたベテラン番記者。"
+            st.session_state.articles = []
+            st.session_state.has_acted = False
             st.session_state.phase = "play"
             st.rerun()
     st.stop()
@@ -320,7 +319,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-if st.session_state.articles:
+if st.session_state.has_acted and st.session_state.articles:
     latest = st.session_state.articles[0]
     st.markdown(f"""
     <div class="news-ticker">
@@ -345,10 +344,22 @@ with col_left:
             else:
                 st.html(f'<div style="color:#e5e7eb; padding-left:14px; border-left:2px solid #4b5563; line-height:1.7; margin-bottom:14px;">{text}</div>')
 
-    action = st.chat_input("行動を入力（例：ブルペンで投げ込む、打撃練習をする、同期と話す、監督にアピールする）")
+    action = None
+    if not st.session_state.has_acted:
+        with st.form("first_action_form", clear_on_submit=True):
+            fixed_act = st.text_input("最初の行動（固定）", value="抱負を述べる", disabled=True)
+            speech = st.text_input("会見での一言・抱負の内容（任意）", placeholder="例：1年目から開幕一軍を勝ち取り、新人王を狙います！")
+            submitted = st.form_submit_button("抱負を述べる", type="primary", use_container_width=True)
+            if submitted:
+                detail = f"（発言内容：「{speech.strip()}」）" if speech.strip() else ""
+                action = f"{fixed_act}{detail}"
+    else:
+        action = st.chat_input("行動を入力（例：ブルペンで投げ込む、打撃練習をする、同期と話す、監督にアピールする）")
+
     if action:
         st.session_state.logs.append(("user", action))
         st.session_state.turn += 1
+        st.session_state.has_acted = True
         try:
             with st.spinner("物語とXの反応を生成中..."):
                 res = generate_turn(p, action, st.session_state.logs, st.session_state.characters)
@@ -371,8 +382,8 @@ with col_right:
     with tab1:
         news_box = st.container(height=530)
         with news_box:
-            if not st.session_state.articles:
-                st.info("野球に関する行動をとると、ここにニュースとXのタイムライン反応が表示されます。")
+            if not st.session_state.has_acted or not st.session_state.articles:
+                st.info("最初の行動（抱負を述べる）を行うと、ここにニュースとXの反応が表示されます。")
             else:
                 for idx, art in enumerate(st.session_state.articles):
                     comments_html = "".join([
