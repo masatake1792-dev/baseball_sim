@@ -207,7 +207,7 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
     num_label = f"#{profile['num']}" if profile.get("num") else "未定"
 
     prompt = f"""
-あなたはプロ野球ルーキー1年目（ターン無制限）の青春・スポーツ小説およびネットニュース生成エンジンです。
+あなたはプロ野球ルーキー1年目（ターン無制限）の青春・スポーツ小説およびネットニュース・X（旧Twitter）反応生成エンジンです。
 
 【完全架空化の絶対ルール】
 - 登場人物（主人公以外の選手・監督・コーチ・スカウト・記者・ファン・SNS投稿者など）、球団名、リーグ名、球場名、メディア名はすべて100%架空のオリジナル名称にすること。
@@ -236,7 +236,10 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
 - news_article: is_baseball_action が true の場合は必ず生成すること！
   - headline: 架空のスポーツニュース風のキャッチーな見出し（架空の球団名・架空の人物名・主人公の名前や背番号を使う）
   - media: 完全に架空のスポーツメディア名（例：東都スポーツWeb、パシフィック野球通信、グラウンド速報など）
-  - comments: 記事のコメント欄（ネット掲示板・SNS風）のリアルな反応を必ず3〜4件生成する。実在の選手や実在の球団は一切出さないこと。
+  - comments: 実際のX（旧Twitter）の野球タイムラインや引用RPのような生々しい短文ポストを必ず4〜5件生成する。
+    - 肯定一辺倒にせず、辛口批判・懐疑派・冷笑・大喜利・他球団ファンの煽り・既存選手とのポジション争いを心配する声・指標やフォームへのマニアックなツッコミを必ず混ぜること。
+    - 文体もリアルなXに寄せ、口語・タメ口・ネットスラング（草、w、定期、〜で終わる未来が見える、スペ体質、過大評価、二軍で漬けろ、素材型すぎる等）を自然に使う。ただし差別用語や過度な人格攻撃は避け、野球ファン同士のリアルな議論・野次・掌返し・期待の温度差を再現する。
+    - 実在の選手や実在の球団は一切出さないこと。
 """
 
     response = client.models.generate_content(
@@ -245,8 +248,8 @@ def generate_turn(profile: dict, action: str, recent_logs: list, characters: dic
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=TurnResult,
-            temperature=0.85,
-            max_output_tokens=900,
+            temperature=0.9,
+            max_output_tokens=1000,
         ),
     )
     result = TurnResult.model_validate(json.loads(response.text))
@@ -291,9 +294,10 @@ if st.session_state.phase == "profile":
                 "headline": f"【{team_val}】{draft_val}・{name_val}{num_text}（{pos}）が入団会見「1年目から一軍の戦力になる」",
                 "media": "グラウンド速報ネット",
                 "comments": [
-                    f"受け答えが堂々としていて好感持てる。{team_val}の未来を背負ってほしい！",
-                    f"{draft_val}からどこまで這い上がれるか楽しみだな。",
-                    "まずは怪我なくキャンプを乗り切ってくれ。"
+                    f"ビッグマウスすぎんか？まず二軍で結果出してから言ってくれw",
+                    f"受け答えは堂々としてるけど、{team_val}の{pos}枠そんな甘くないぞ",
+                    f"期待はしてるけど過度な持ち上げはメディアの悪い癖、怪我だけするなよ",
+                    f"他球団ファンだけど{draft_val}でこれ取れたの普通に羨ましいわ"
                 ]
             })
             st.session_state.phase = "play"
@@ -322,7 +326,7 @@ if st.session_state.articles:
     <div class="news-ticker">
         <span class="ticker-badge">BREAKING NEWS</span>
         <strong>{html.escape(latest['headline'])}</strong>
-        <span style="color:#9ca3af; font-size:12px; margin-left:8px;">（💬 {len(latest['comments'])}件のコメント）</span>
+        <span style="color:#9ca3af; font-size:12px; margin-left:8px;">（𝕏 {len(latest['comments'])}件のポスト）</span>
     </div>
     """, unsafe_allow_html=True)
 
@@ -346,7 +350,7 @@ with col_left:
         st.session_state.logs.append(("user", action))
         st.session_state.turn += 1
         try:
-            with st.spinner("物語とネットの反応を生成中..."):
+            with st.spinner("物語とXの反応を生成中..."):
                 res = generate_turn(p, action, st.session_state.logs, st.session_state.characters)
             st.session_state.logs.append(("sys", res.story))
             if res.new_character_name and res.new_character_desc:
@@ -355,24 +359,24 @@ with col_left:
                 st.session_state.articles.insert(0, {
                     "headline": res.news_article.headline,
                     "media": res.news_article.media or "グラウンド速報",
-                    "comments": res.news_article.comments or ["注目が集まっている。"]
+                    "comments": res.news_article.comments or ["賛否両論が集まっている。"]
                 })
         except Exception as e:
             st.session_state.logs.append(("sys", f"生成エラー: {html.escape(str(e))}"))
         st.rerun()
 
 with col_right:
-    tab1, tab2 = st.tabs(["📰 ネットニュース & コメント", "👥 登場人物 & メモ"])
+    tab1, tab2 = st.tabs(["𝕏 ニュース & Xの反応", "👥 登場人物 & メモ"])
 
     with tab1:
         news_box = st.container(height=530)
         with news_box:
             if not st.session_state.articles:
-                st.info("野球に関する行動をとると、ここにネットニュースとコメント欄が表示されます。")
+                st.info("野球に関する行動をとると、ここにニュースとXのタイムライン反応が表示されます。")
             else:
                 for idx, art in enumerate(st.session_state.articles):
                     comments_html = "".join([
-                        f'<div class="comment-item">💬 {html.escape(c)}</div>'
+                        f'<div class="comment-item">𝕏 {html.escape(c)}</div>'
                         for c in art["comments"]
                     ])
                     new_tag = '<span style="background:#ef4444; color:white; font-size:10px; padding:2px 6px; border-radius:4px; margin-right:6px;">NEW</span>' if idx == 0 else ""
@@ -380,7 +384,7 @@ with col_right:
                     <div class="article-card">
                         <div class="article-media">{new_tag}{html.escape(art['media'])}</div>
                         <div class="article-title">{html.escape(art['headline'])}</div>
-                        <div style="font-size:12px; color:#93c5fd; margin-bottom:4px;">ユーザーコメント（{len(art['comments'])}件）</div>
+                        <div style="font-size:12px; color:#93c5fd; margin-bottom:4px;">Xの反応（{len(art['comments'])}件）</div>
                         {comments_html}
                     </div>
                     """, unsafe_allow_html=True)
