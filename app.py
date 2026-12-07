@@ -1,3 +1,4 @@
+import base64
 import html
 import json
 import os
@@ -84,12 +85,12 @@ def load_save_json(uploaded_file) -> bool:
 
 
 def sync_local_storage(save_json_str: str):
-    encoded = json.dumps(save_json_str)
+    encoded = json.dumps(save_json_str, ensure_ascii=False)
     components.html(
         f"""
         <script>
         try {{
-            window.localStorage.setItem("rookie_sim_autosave_v1", {encoded});
+            window.localStorage.setItem("rookie_sim_autosave_v2", {encoded});
         }} catch (e) {{}}
         </script>
         """,
@@ -106,11 +107,16 @@ def restore_from_local_storage():
         <script>
         (function() {
             try {
-                const raw = window.localStorage.getItem("rookie_sim_autosave_v1");
+                const raw = window.localStorage.getItem("rookie_sim_autosave_v2");
                 if (!raw) return;
                 const url = new URL(window.parent.location.href);
                 if (url.searchParams.has("ls_data")) return;
-                const b64 = btoa(unescape(encodeURIComponent(raw)));
+                const bytes = new TextEncoder().encode(raw);
+                let bin = "";
+                for (let i = 0; i < bytes.length; i++) {
+                    bin += String.fromCharCode(bytes[i]);
+                }
+                const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
                 if (b64.length > 180000) return;
                 url.searchParams.set("ls_data", b64);
                 window.parent.location.replace(url.toString());
@@ -311,9 +317,8 @@ if "init" not in st.session_state:
 ls_param = st.query_params.get("ls_data")
 if ls_param and not st.session_state.get("ls_applied"):
     try:
-        import base64
-        import urllib.parse
-        decoded_str = urllib.parse.unquote(base64.b64decode(ls_param).decode("latin1"))
+        padded = ls_param + "=" * (-len(ls_param) % 4)
+        decoded_str = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
         if apply_save_data(json.loads(decoded_str)):
             st.session_state.ls_applied = True
             st.query_params.clear()
@@ -585,6 +590,10 @@ if st.session_state.phase == "end":
     st.header(f"{name_disp} ルーキー1年目 シーズン終了")
     st.write(f"経過ターン：{st.session_state.turn} ターン")
     if st.button("新しい選手で始める", use_container_width=True):
+        components.html(
+            """<script>try { window.localStorage.removeItem("rookie_sim_autosave_v2"); } catch (e) {}</script>""",
+            height=0,
+        )
         for k in list(st.session_state.keys()):
             del st.session_state[k]
         st.rerun()
