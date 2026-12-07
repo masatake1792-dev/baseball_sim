@@ -1,4 +1,3 @@
-import base64
 from datetime import date, timedelta
 import html
 import json
@@ -206,7 +205,7 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
-STORAGE_KEY = "rookie_sim_autosave_v12"
+STORAGE_KEY = "rookie_sim_autosave_v13"
 
 
 def to_circled_badge(n: int) -> str:
@@ -354,46 +353,6 @@ def export_save_json() -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
-def apply_save_data(data: dict) -> bool:
-    try:
-        if not isinstance(data, dict) or "profile" not in data or "logs" not in data:
-            return False
-        st.session_state.phase = data.get("phase", "play")
-        if st.session_state.phase not in ("play", "end"):
-            st.session_state.phase = "play"
-        st.session_state.turn = int(data.get("turn", 1))
-        st.session_state.game_date = data.get("game_date", "2027-01-10")
-        st.session_state.cal_month = date.fromisoformat(st.session_state.game_date).month
-        prof = data.get("profile", {})
-        prof.setdefault("birthplace", PREFECTURES[12])
-        prof.setdefault("origin", "高卒")
-        prof.setdefault("best_record", "甲子園出場")
-        prof.setdefault("birth_month", 4)
-        prof.setdefault("birth_day", 1)
-        st.session_state.profile = prof
-        loaded_logs = []
-        for item in data.get("logs", []):
-            if isinstance(item, (list, tuple)) and len(item) == 2:
-                role, payload = item[0], item[1]
-                if isinstance(payload, list):
-                    payload = tuple(payload)
-                loaded_logs.append((role, payload))
-        st.session_state.logs = loaded_logs
-        st.session_state.characters = data.get("characters", {})
-        st.session_state.articles = data.get("articles", [])
-        loaded_mails = []
-        for m in data.get("mails", []):
-            if isinstance(m, dict):
-                m.setdefault("unread", False)
-                loaded_mails.append(m)
-        st.session_state.mails = loaded_mails
-        st.session_state.unread_sns = int(data.get("unread_sns", 0))
-        st.session_state.celebrated_bday_2027 = bool(data.get("celebrated_bday_2027", False))
-        return True
-    except Exception:
-        return False
-
-
 def sync_local_storage(save_json_str: str):
     encoded = json.dumps(save_json_str, ensure_ascii=False)
     components.html(
@@ -410,53 +369,13 @@ def sync_local_storage(save_json_str: str):
 
 def clear_local_storage():
     components.html(
-        f"""
+        """
         <script>
-        try {{
-            for (let i = 2; i <= 12; i++) {{
+        try {
+            for (let i = 2; i <= 15; i++) {
                 window.localStorage.removeItem("rookie_sim_autosave_v" + i);
-            }}
-        }} catch (e) {{}}
-        </script>
-        """,
-        height=0,
-    )
-
-
-def trigger_auto_resume_check():
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            try {{
-                const raw = window.localStorage.getItem("{STORAGE_KEY}");
-                const url = new URL(window.parent.location.href);
-                if (!raw) {{
-                    if (url.searchParams.get("ls_checked") !== "empty") {{
-                        url.searchParams.set("ls_checked", "empty");
-                        window.parent.location.replace(url.toString());
-                    }}
-                    return;
-                }}
-                const bytes = new TextEncoder().encode(raw);
-                let bin = "";
-                for (let i = 0; i < bytes.length; i++) {{
-                    bin += String.fromCharCode(bytes[i]);
-                }}
-                const b64 = btoa(bin).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
-                if (b64.length > 180000) {{
-                    if (url.searchParams.get("ls_checked") !== "large") {{
-                        url.searchParams.set("ls_checked", "large");
-                        window.parent.location.replace(url.toString());
-                    }}
-                    return;
-                }}
-                if (!url.searchParams.get("ls_data")) {{
-                    url.searchParams.set("ls_data", b64);
-                    window.parent.location.replace(url.toString());
-                }}
-            }} catch (e) {{}}
-        }})();
+            }
+        } catch (e) {}
         </script>
         """,
         height=0,
@@ -519,8 +438,6 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     for k in list(st.session_state.keys()):
         del st.session_state[k]
     st.session_state.init = True
-    st.session_state.boot_checked = True
-    st.session_state.ls_applied = True
     st.session_state.phase = target_phase
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
@@ -1051,8 +968,6 @@ ul[role="listbox"] li {
 
 if "init" not in st.session_state:
     st.session_state.init = True
-    st.session_state.boot_checked = False
-    st.session_state.ls_applied = False
     st.session_state.phase = "profile"
     st.session_state.turn = 1
     st.session_state.game_date = "2027-01-10"
@@ -1083,34 +998,6 @@ if "init" not in st.session_state:
 if st.session_state.get("pending_clear_ls"):
     clear_local_storage()
     st.session_state.pending_clear_ls = False
-
-ls_param = st.query_params.get("ls_data")
-ls_checked = st.query_params.get("ls_checked")
-
-if ls_param and not st.session_state.get("ls_applied"):
-    try:
-        padded = ls_param + "=" * (-len(ls_param) % 4)
-        decoded_str = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
-        if apply_save_data(json.loads(decoded_str)):
-            st.session_state.ls_applied = True
-            st.session_state.boot_checked = True
-            st.query_params.clear()
-            st.rerun()
-        else:
-            st.session_state.boot_checked = True
-            st.query_params.clear()
-    except Exception:
-        st.session_state.boot_checked = True
-        st.query_params.clear()
-elif ls_checked in ("empty", "large"):
-    st.session_state.boot_checked = True
-    st.session_state.phase = "profile"
-    if ls_checked == "large":
-        st.session_state.ls_status_msg = "保存データが大きいため自動復元に失敗しました。設定からやり直しができます。"
-    st.query_params.clear()
-elif not st.session_state.get("boot_checked") and not st.session_state.get("ls_applied"):
-    trigger_auto_resume_check()
-    st.stop()
 
 
 def generate_turn(
@@ -1742,7 +1629,7 @@ elif active_tab == "info":
     if st.button("⛶ 全画面表示を試す", use_container_width=True):
         request_fullscreen_js()
 
-    st.markdown('<div class="light-card"><strong>🔄 やり直し・セーブ削除</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">進行はブラウザに自動保存されます。やり直すと現在の保存データは消去されます。</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="light-card"><strong>🔄 やり直し・セーブ削除</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">やり直すと現在のデータ（自動保存含む）は消去されます。</div></div>', unsafe_allow_html=True)
     c_r1, c_r2 = st.columns(2)
     with c_r1:
         if st.button("🔄 最初からやり直す", type="primary", use_container_width=True):
