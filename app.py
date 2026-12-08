@@ -1,23 +1,22 @@
 import html
-import json
 import streamlit as st
 
-# 2026年シーズン最終順位基準
+# 2026年シーズン最終順位基準（更新版）
 TEAMS_DATA = {
     "レパーズ": {
         "league": "レッドリーグ",
-        "last_rank": "2026年 レッドリーグ 2位（Aクラス）",
-        "desc": "熱狂的なファンと強力な投手陣・鉄壁の守備を誇る人気球団。2026年は2位に入り、常に優勝争いを求められるプレッシャーの大きい環境。",
+        "last_rank": "2026年 レッドリーグ 1位（リーグ優勝）",
+        "desc": "熱狂的なファンと強力な投手陣・鉄壁の守備を誇る2026年レッドリーグ王者。連覇とさらなる飛躍を求められる環境。",
     },
     "ラビットズ": {
         "league": "レッドリーグ",
-        "last_rank": "2026年 レッドリーグ 1位（リーグ優勝）",
-        "desc": "伝統と実績を誇るレッドリーグの盟主。2026年リーグ王者として連覇が至上命題であり、若手にも即戦力の結果が強く求められる常勝軍団。",
+        "last_rank": "2026年 レッドリーグ 2位（Aクラス）",
+        "desc": "伝統と実績を誇るレッドリーグの強豪。2026年は2位に入り、王座奪還に向けて若手にも高いレベルが求められる球団。",
     },
     "スターズ": {
         "league": "レッドリーグ",
-        "last_rank": "2026年 レッドリーグ 3位（Aクラス・日本一）",
-        "desc": "破壊力抜群の強力打線と華やかな攻撃野球が持ち味。2026年は3位から下剋上で日本一を達成。打撃陣の層が厚くレギュラー争いは熾烈。",
+        "last_rank": "2026年 レッドリーグ 3位（Aクラス）",
+        "desc": "破壊力抜群の強力打線と華やかな攻撃野球が持ち味。2026年は3位に入り、打撃陣の層が厚くレギュラー争いは熾烈。",
     },
     "フィッシャーズ": {
         "league": "レッドリーグ",
@@ -36,33 +35,33 @@ TEAMS_DATA = {
     },
     "サンダーバーズ": {
         "league": "ブルーリーグ",
-        "last_rank": "2026年 ブルーリーグ 1位（リーグ優勝）",
-        "desc": "圧倒的な戦力と育成の厚みを誇るブルーリーグの2026年王者。一軍・二軍ともに選手層が極めて厚く、一軍定着の壁は非常に高い。",
-    },
-    "フォクシーズ": {
-        "league": "ブルーリーグ",
-        "last_rank": "2026年 ブルーリーグ 2位（Aクラス）",
-        "desc": "若手主体のフレッシュな編成と大胆な采配で2026年2位に躍進した勢いある球団。実力次第で新人にも積極的にチャンスが与えられる。",
-    },
-    "アルバトロス": {
-        "league": "ブルーリーグ",
-        "last_rank": "2026年 ブルーリーグ 3位（Aクラス）",
-        "desc": "熱い応援と勝負強さ、巧みな投手継投で2026年Aクラス入りを果たした曲者揃いの球団。シーズンを通した総力戦が特徴。",
-    },
-    "クロウズ": {
-        "league": "ブルーリーグ",
-        "last_rank": "2026年 ブルーリーグ 4位（Bクラス）",
-        "desc": "ベテランと中堅のバランスが取れた実力派球団。2026年は4位と惜しくもBクラスに終わり、Aクラス返り咲きへ新戦力の活躍が求められている。",
-    },
-    "バイソンズ": {
-        "league": "ブルーリーグ",
-        "last_rank": "2026年 ブルーリーグ 5位（Bクラス）",
-        "desc": "高いポテンシャルを誇る若手投手陣が魅力の球団。2026年は5位に低迷し、王座奪還へ向け打線の活性化と投打の噛み合わせがカギを握る。",
+        "last_rank": "2026年 ブルーリーグ 1位（リーグ優勝・日本一）",
+        "desc": "圧倒的な戦力と育成の厚みを誇り、2026年はブルーリーグ優勝と日本一を成し遂げた頂点チーム。一軍・二軍ともに選手層が極めて厚い。",
     },
     "チーターズ": {
         "league": "ブルーリーグ",
+        "last_rank": "2026年 ブルーリーグ 2位（Aクラス）",
+        "desc": "身体能力の高い選手と強力投手陣を擁し、2026年はブルーリーグ2位に躍進した実力派球団。さらなる上位進出へ新人の突き上げも注目される。",
+    },
+    "フォクシーズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "2026年 ブルーリーグ 3位（Aクラス）",
+        "desc": "若手主体のフレッシュな編成と大胆な采配で2026年3位・Aクラス入りを果たした勢いある球団。実力次第で新人にも積極的にチャンスが与えられる。",
+    },
+    "バイソンズ": {
+        "league": "ブルーリーグ",
+        "last_rank": "2026年 ブルーリーグ 4位（Bクラス）",
+        "desc": "高いポテンシャルを誇る若手投手陣が魅力の球団。2026年は4位となり、Aクラス復帰へ向け打線の活性化と投打の噛み合わせがカギを握る。",
+    },
+    "アルバトロス": {
+        "league": "ブルーリーグ",
+        "last_rank": "2026年 ブルーリーグ 5位（Bクラス）",
+        "desc": "熱い応援と勝負強さ、巧みな投手継投が特徴の球団。2026年は5位に終わり、戦力再整備と新戦力の台頭が求められている。",
+    },
+    "クロウズ": {
+        "league": "ブルーリーグ",
         "last_rank": "2026年 ブルーリーグ 6位（最下位）",
-        "desc": "身体能力の高い選手と強力投手陣の芽を擁する再建期の球団。2026年最下位からの巻き返しへ、新人の突き上げが強く期待されている。",
+        "desc": "ベテランと中堅のバランスが取れた球団。2026年は6位と苦しんだ分、再建と巻き返しに向けて新戦力にもチャンスが広がっている。",
     },
 }
 
@@ -149,7 +148,7 @@ def init_creator_state():
         "control": 50,
         "stamina": 50,
         "breaking_balls": [
-            {"name": "スライダー", "sharpness": 50, "change_of_pace": 50}
+            {"name": "スライダー", "movement": 3, "sharpness": 50, "change_of_pace": 50}
         ],
         # 野手能力
         "fielder_pos": "遊撃手",
@@ -304,6 +303,8 @@ if step == 1:
         num_val = st.text_input("背番号", value=pdata.get("num", ""), placeholder="例：18")
 
     saved_team = pdata.get("team", TEAM_NAMES[0])
+    if saved_team == "ラビッツ":
+        saved_team = "ラビットズ"
     team_idx = TEAM_NAMES.index(saved_team) if saved_team in TEAM_NAMES else 0
     team_val = st.selectbox(
         "所属球団（12球団から選択）",
@@ -392,6 +393,14 @@ elif step == 2 and pdata["player_type"] == "投手":
                 if st.button("削除", key=f"bb_del_{idx}", use_container_width=True):
                     delete_idx = idx
 
+            b_move = st.slider(
+                "変化量",
+                min_value=1,
+                max_value=7,
+                value=int(ball.get("movement", 3)),
+                key=f"bb_move_{idx}",
+            )
+
             c_s1, c_s2 = st.columns(2)
             with c_s1:
                 b_sharp = st.slider(
@@ -411,6 +420,7 @@ elif step == 2 and pdata["player_type"] == "投手":
                 )
             updated_balls.append({
                 "name": b_name,
+                "movement": b_move,
                 "sharpness": b_sharp,
                 "change_of_pace": b_pace,
             })
@@ -427,7 +437,7 @@ elif step == 2 and pdata["player_type"] == "投手":
 
     if len(updated_balls) < 10:
         if st.button(f"＋ 変化球を追加する（現在 {len(updated_balls)} / 10 球種）", use_container_width=True):
-            updated_balls.append({"name": "", "sharpness": 50, "change_of_pace": 50})
+            updated_balls.append({"name": "", "movement": 3, "sharpness": 50, "change_of_pace": 50})
             pdata["pitcher_role"] = role_val
             pdata["velocity"] = vel_val
             pdata["control"] = ctrl_val
@@ -452,8 +462,9 @@ elif step == 2 and pdata["player_type"] == "投手":
             cleaned_balls = [
                 {
                     "name": b["name"].strip() or f"変化球{i+1}",
-                    "sharpness": b["sharpness"],
-                    "change_of_pace": b["change_of_pace"],
+                    "movement": int(b.get("movement", 3)),
+                    "sharpness": int(b["sharpness"]),
+                    "change_of_pace": int(b["change_of_pace"]),
                 }
                 for i, b in enumerate(updated_balls)
                 if b["name"].strip() or len(updated_balls) == 1
@@ -550,7 +561,7 @@ elif step == 3:
                 st.markdown(
                     render_ability_badge(
                         b["name"],
-                        f"キレ {b['sharpness']} / 緩急 {b['change_of_pace']}",
+                        f"変化量 {b.get('movement', 3)} / キレ {b['sharpness']} / 緩急 {b['change_of_pace']}",
                     ),
                     unsafe_allow_html=True,
                 )
@@ -568,6 +579,7 @@ elif step == 3:
             "velocity": "速いほど奪三振数が増える",
             "control": "高いほど失点が減る",
             "stamina": "高いほど長いイニングを投げられる（ただし役割が中継ぎ・抑えの場合はスタミナが高くても1イニングのみ登板）",
+            "movement": "変化量（1〜7）が高いほど奪三振が増える",
             "sharpness": "高いほど奪三振数が増える",
             "change_of_pace": "高いほど失点が減る",
             "max_innings": 1 if pdata["pitcher_role"] in ("中継ぎ", "抑え") else None,
