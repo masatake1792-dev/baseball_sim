@@ -89,66 +89,67 @@ DAYS_IN_MONTH_2027 = {
     12: 31,
 }
 
+# 2026年シーズン最終順位基準
 TEAMS_DATA = {
     "レパーズ": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 2位（Aクラス）",
-        "desc": "熱狂的なファンと強力な投手陣・鉄壁の守備を誇る人気球団。常に優勝争いを求められるプレッシャーの大きい環境。",
+        "last_rank": "2026年 レッドリーグ 2位（Aクラス）",
+        "desc": "熱狂的なファンと強力な投手陣・鉄壁の守備を誇る人気球団。2026年は2位に入り、常に優勝争いを求められるプレッシャーの大きい環境。",
     },
     "ラビットズ": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 1位（リーグ優勝）",
-        "desc": "伝統と実績を誇るレッドリーグの盟主。連覇が至上命題であり、若手にも即戦力の結果が強く求められる常勝軍団。",
+        "last_rank": "2026年 レッドリーグ 1位（リーグ優勝）",
+        "desc": "伝統と実績を誇るレッドリーグの盟主。2026年リーグ王者として連覇が至上命題であり、若手にも即戦力の結果が強く求められる常勝軍団。",
     },
     "スターズ": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 3位（Aクラス・日本一）",
-        "desc": "破壊力抜群の強力打線と華やかな攻撃野球が持ち味。打撃陣の層が厚く、レギュラー争いは熾烈。",
+        "last_rank": "2026年 レッドリーグ 3位（Aクラス・日本一）",
+        "desc": "破壊力抜群の強力打線と華やかな攻撃野球が持ち味。2026年は3位から下剋上で日本一を達成。打撃陣の層が厚くレギュラー争いは熾烈。",
     },
     "フィッシャーズ": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 4位（Bクラス）",
-        "desc": "機動力と粘り強い守備、猛練習で知られる育成力の高い球団。若手の抜擢が多く、アピール次第で一軍のチャンスが広がる。",
+        "last_rank": "2026年 レッドリーグ 4位（Bクラス）",
+        "desc": "機動力と粘り強い守備、猛練習で知られる育成力の高い球団。2026年は4位に終わり、若手の抜擢と底上げでAクラス返り咲きを狙う。",
     },
     "ペンギンズ": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 5位（Bクラス）",
-        "desc": "一発長打を秘めた打線が武器の攻撃型チーム。投手陣の再建が急務となっており、投手・野手ともに新戦力の台頭が期待されている。",
+        "last_rank": "2026年 レッドリーグ 5位（Bクラス）",
+        "desc": "一発長打を秘めた打線が武器の攻撃型チーム。2026年は5位で投手陣の再建が急務となっており、投手・野手ともに新戦力の台頭が期待されている。",
     },
     "スネークス": {
         "league": "レッドリーグ",
-        "last_rank": "レッドリーグ 6位（最下位）",
-        "desc": "投手力を軸に守り勝つ野球を掲げる再建期の球団。得点力不足解消と世代交代がテーマで、ルーキーにも開幕一軍の門戸が開かれている。",
+        "last_rank": "2026年 レッドリーグ 6位（最下位）",
+        "desc": "投手力を軸に守り勝つ野球を掲げる再建期の球団。2026年は最下位に沈み、得点力不足解消と世代交代へルーキーにも開幕一軍の門戸が開かれている。",
     },
     "サンダーバーズ": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 1位（リーグ優勝）",
-        "desc": "圧倒的な戦力と育成の厚みを誇るブルーリーグの常勝軍団。一軍・二軍ともに選手層が極めて厚く、一軍定着の壁は非常に高い。",
+        "last_rank": "2026年 ブルーリーグ 1位（リーグ優勝）",
+        "desc": "圧倒的な戦力と育成の厚みを誇るブルーリーグの2026年王者。一軍・二軍ともに選手層が極めて厚く、一軍定着の壁は非常に高い。",
     },
     "フォクシーズ": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 2位（Aクラス）",
-        "desc": "若手主体のフレッシュな編成と大胆な采配で躍進中の勢いある球団。実力次第で新人にも積極的にチャンスが与えられる。",
+        "last_rank": "2026年 ブルーリーグ 2位（Aクラス）",
+        "desc": "若手主体のフレッシュな編成と大胆な采配で2026年2位に躍進した勢いある球団。実力次第で新人にも積極的にチャンスが与えられる。",
     },
     "アルバトロス": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 3位（Aクラス）",
-        "desc": "熱い応援と勝負強さ、巧みな投手継投で上位に食い込む曲者揃いの球団。シーズンを通した総力戦が特徴。",
+        "last_rank": "2026年 ブルーリーグ 3位（Aクラス）",
+        "desc": "熱い応援と勝負強さ、巧みな投手継投で2026年Aクラス入りを果たした曲者揃いの球団。シーズンを通した総力戦が特徴。",
     },
     "クロウズ": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 4位（Bクラス）",
-        "desc": "ベテランと中堅のバランスが取れた実力派球団。Aクラス返り咲きに向け、投打の底上げを担う新戦力が求められている。",
+        "last_rank": "2026年 ブルーリーグ 4位（Bクラス）",
+        "desc": "ベテランと中堅のバランスが取れた実力派球団。2026年は4位と惜しくもBクラスに終わり、Aクラス返り咲きへ新戦力の活躍が求められている。",
     },
     "バイソンズ": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 5位（Bクラス）",
-        "desc": "高いポテンシャルを誇る若手投手陣が魅力の球団。王座奪還へ向け、打線の活性化と投打の噛み合わせがカギを握る。",
+        "last_rank": "2026年 ブルーリーグ 5位（Bクラス）",
+        "desc": "高いポテンシャルを誇る若手投手陣が魅力の球団。2026年は5位に低迷し、王座奪還へ向け打線の活性化と投打の噛み合わせがカギを握る。",
     },
     "チーターズ": {
         "league": "ブルーリーグ",
-        "last_rank": "ブルーリーグ 6位（最下位）",
-        "desc": "身体能力の高い選手と強力投手陣の芽を擁する再建期の球団。悔しい最下位からの巻き返しへ、新人の突き上げが強く期待されている。",
+        "last_rank": "2026年 ブルーリーグ 6位（最下位）",
+        "desc": "身体能力の高い選手と強力投手陣の芽を擁する再建期の球団。2026年最下位からの巻き返しへ、新人の突き上げが強く期待されている。",
     },
 }
 
@@ -206,8 +207,6 @@ CIRCLED_DIGITS = {
     10: "⑩",
 }
 
-STORAGE_KEY = "rookie_sim_autosave_v16"
-
 FALLBACK_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.6-flash",
@@ -235,7 +234,7 @@ def get_birthday_label(profile: dict) -> str:
 
 
 def extract_log_plain_text(payload) -> str:
-    if isinstance(payload, tuple):
+    if isinstance(payload, (tuple, list)):
         if len(payload) == 2 and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(payload[0])):
             inner = payload[1]
         else:
@@ -361,48 +360,56 @@ def parse_turn_result_json(raw_text: str) -> TurnResult:
 
 
 def export_save_json() -> str:
+    serialized_logs = []
+    for role, payload in st.session_state.get("logs", []):
+        if isinstance(payload, tuple):
+            serialized_logs.append([role, list(payload)])
+        else:
+            serialized_logs.append([role, payload])
     data = {
         "phase": st.session_state.get("phase", "play"),
         "turn": st.session_state.get("turn", 1),
         "game_date": st.session_state.get("game_date", "2027-01-10"),
         "profile": st.session_state.get("profile", {}),
-        "logs": st.session_state.get("logs", []),
+        "logs": serialized_logs,
         "characters": st.session_state.get("characters", {}),
         "articles": st.session_state.get("articles", []),
         "mails": st.session_state.get("mails", []),
         "unread_sns": st.session_state.get("unread_sns", 0),
         "celebrated_bday_2027": st.session_state.get("celebrated_bday_2027", False),
     }
-    return json.dumps(data, ensure_ascii=False)
+    return json.dumps(data, ensure_ascii=False, indent=2)
 
 
-def sync_local_storage(save_json_str: str):
-    encoded = json.dumps(save_json_str, ensure_ascii=False)
-    components.html(
-        f"""
-        <script>
-        try {{
-            window.localStorage.setItem("{STORAGE_KEY}", {encoded});
-        }} catch (e) {{}}
-        </script>
-        """,
-        height=0,
-    )
-
-
-def clear_local_storage():
-    components.html(
-        """
-        <script>
-        try {
-            for (let i = 2; i <= 17; i++) {
-                window.localStorage.removeItem("rookie_sim_autosave_v" + i);
-            }
-        } catch (e) {}
-        </script>
-        """,
-        height=0,
-    )
+def import_save_json(raw_json: str) -> bool:
+    try:
+        data = json.loads(raw_json)
+        if not isinstance(data, dict) or "profile" not in data:
+            return False
+        restored_logs = []
+        for item in data.get("logs", []):
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                role, payload = item[0], item[1]
+                if isinstance(payload, list) and len(payload) == 2:
+                    restored_logs.append((role, (payload[0], payload[1])))
+                else:
+                    restored_logs.append((role, payload))
+        game_date_val = data.get("game_date", "2027-01-10")
+        st.session_state.phase = data.get("phase", "play")
+        st.session_state.turn = int(data.get("turn", 1))
+        st.session_state.game_date = game_date_val
+        st.session_state.cal_month = date.fromisoformat(game_date_val).month
+        st.session_state.profile = data.get("profile", {})
+        st.session_state.logs = restored_logs
+        st.session_state.characters = data.get("characters", {})
+        st.session_state.articles = data.get("articles", [])
+        st.session_state.mails = data.get("mails", [])
+        st.session_state.unread_sns = int(data.get("unread_sns", 0))
+        st.session_state.celebrated_bday_2027 = bool(data.get("celebrated_bday_2027", False))
+        st.session_state.active_tab = "story"
+        return True
+    except Exception:
+        return False
 
 
 def request_fullscreen_js():
@@ -457,7 +464,7 @@ def scroll_log_to_bottom():
     )
 
 
-def reset_session_for_new_game(target_phase: str = "profile", clear_storage: bool = True, notice: str = ""):
+def reset_session_for_new_game(target_phase: str = "profile", notice: str = ""):
     for k in list(st.session_state.keys()):
         del st.session_state[k]
     st.session_state.init = True
@@ -466,8 +473,7 @@ def reset_session_for_new_game(target_phase: str = "profile", clear_storage: boo
     st.session_state.game_date = "2027-01-10"
     st.session_state.cal_month = 1
     st.session_state.active_tab = "story"
-    st.session_state.pending_clear_ls = clear_storage
-    st.session_state.ls_status_msg = notice
+    st.session_state.status_msg = notice
     st.session_state.celebrated_bday_2027 = False
     st.session_state.active_model = FALLBACK_MODELS[0]
     st.session_state.profile = {
@@ -997,8 +1003,7 @@ if "init" not in st.session_state:
     st.session_state.game_date = "2027-01-10"
     st.session_state.cal_month = 1
     st.session_state.active_tab = "story"
-    st.session_state.pending_clear_ls = False
-    st.session_state.ls_status_msg = ""
+    st.session_state.status_msg = ""
     st.session_state.celebrated_bday_2027 = False
     st.session_state.active_model = FALLBACK_MODELS[0]
     st.session_state.profile = {
@@ -1019,10 +1024,6 @@ if "init" not in st.session_state:
     st.session_state.articles = []
     st.session_state.mails = []
     st.session_state.unread_sns = 0
-
-if st.session_state.get("pending_clear_ls"):
-    clear_local_storage()
-    st.session_state.pending_clear_ls = False
 
 
 def generate_turn(
@@ -1046,7 +1047,7 @@ def generate_turn(
     team_name = profile.get("team") or "レパーズ"
     team_meta = TEAMS_DATA.get(team_name, {
         "league": "レッドリーグ",
-        "last_rank": "不明",
+        "last_rank": "2026年順位不明",
         "desc": "",
     })
     red_teams = "・".join([k for k, v in TEAMS_DATA.items() if v["league"] == "レッドリーグ"])
@@ -1149,7 +1150,7 @@ def generate_turn(
 経歴区分・最高戦績: {origin_val}（最高戦績：{best_record_val}）
 誕生日: {bday_label}
 ポジション: {profile['pos']}
-所属球団: {team_name}（{team_meta['league']} ／ 昨年順位：{team_meta['last_rank']}）
+所属球団: {team_name}（{team_meta['league']} ／ 前年2026年順位：{team_meta['last_rank']}）
 球団カラー・背景: {team_meta['desc']}
 ドラフト: {profile['draft'] or '未定'}
 その他特徴・メモ: {profile['bio'] or 'なし'}
@@ -1170,7 +1171,7 @@ def generate_turn(
 {action}
 
 【厳守ルール】
-- story: 必ず{story_len_rule}にまとめる。所属球団の昨年順位や、主人公の出身地・経歴（{origin_val}・{best_record_val}）も自然に活かしつつ、情景描写と会話を交えて次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
+- story: 必ず{story_len_rule}にまとめる。所属球団の2026年シーズン最終順位や、主人公の出身地・経歴（{origin_val}・{best_record_val}）も自然に活かしつつ、情景描写と会話を交えて次の展開につながる余韻を残す。会話文は「」で囲み、会話文の途中で改行しない。
 - new_character_name / new_character_desc: 新しい架空の人物が出た場合のみ名前と短い設定（選手なら必ずポジション込み）。不要なら空文字。
 - incoming_mail: ストーリーや行動に応じて、登場人物（同期・コーチ・スカウト・番記者・家族や旧友など）から主人公宛てに届くメールを1通生成すること。
   - sender: 差出人の架空の名前（既出人物がいればその名前や新しい架空人物名）
@@ -1259,9 +1260,19 @@ if st.session_state.phase == "profile":
     </div>
     """, unsafe_allow_html=True)
 
-    if st.session_state.get("ls_status_msg"):
-        st.info(st.session_state.ls_status_msg)
-        st.session_state.ls_status_msg = ""
+    if st.session_state.get("status_msg"):
+        st.info(st.session_state.status_msg)
+        st.session_state.status_msg = ""
+
+    with st.expander("📂 JSONセーブデータから再開する"):
+        uploaded_init = st.file_uploader("保存したJSONファイルを選択", type=["json"], key="init_json_loader")
+        if uploaded_init is not None:
+            if st.button("このJSONデータを読み込んで再開", type="primary", use_container_width=True, key="btn_init_load"):
+                raw_txt = uploaded_init.getvalue().decode("utf-8", errors="replace")
+                if import_save_json(raw_txt):
+                    st.rerun()
+                else:
+                    st.error("JSONファイルの形式が正しくありません。")
 
     with st.container():
         c_t1, c_t2 = st.columns([1.15, 1.35])
@@ -1278,7 +1289,7 @@ if st.session_state.phase == "profile":
         with c_t2:
             st.markdown(f"""
             <div class="rank-info-box">
-                <div class="rank-info-label">昨年の順位（2026年シーズン）</div>
+                <div class="rank-info-label">昨年の順位（2026年シーズン基準）</div>
                 <div class="rank-info-value">{html.escape(team_info['last_rank'])}</div>
                 <div class="rank-info-desc">{html.escape(team_info['desc'])}</div>
             </div>
@@ -1350,7 +1361,7 @@ if st.session_state.phase == "profile":
             num_text = f"（背番号#{num_val}）" if num_val else ""
             opening_raw = (
                 f"【2027年1月10日・入団会見】{birthplace}出身・{origin}（{best_record}）の経歴を引っ提げ、"
-                f"昨年{team_info['last_rank']}の{team}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
+                f"{team_info['last_rank']}の{team}に{draft_val}で入団した{name_val}{num_text}（{pos}）のルーキー1年目が始まった。"
                 f"無数のフラッシュが焚かれる会見場で、東都スポーツWebの記者・佐伯がマイクを握り身を乗り出した。"
                 f"「{name_val}選手、プロ1年目の目標と、ファンに向けた抱負を聞かせてください！」"
             )
@@ -1383,7 +1394,7 @@ name_disp = p.get("name") or "ルーキー"
 num_disp = p.get("num", "")
 team_disp = p.get("team") or TEAM_NAMES[0]
 team_meta_disp = TEAMS_DATA.get(team_disp)
-team_sub_disp = f"{team_disp}（{team_meta_disp['league']}／昨年{team_meta_disp['last_rank'].split(' ')[-1]}）" if team_meta_disp else team_disp
+team_sub_disp = f"{team_disp}（{team_meta_disp['league']}／{team_meta_disp['last_rank'].split(' ')[-1]}）" if team_meta_disp else team_disp
 pos_disp = p.get("pos", "投手")
 draft_disp = p.get("draft") or "新人"
 birthplace_disp = p.get("birthplace", "東京都")
@@ -1412,8 +1423,6 @@ if active_tab == "mail" and unread_mail_count > 0:
 if active_tab == "sns" and unread_sns_count > 0:
     st.session_state.unread_sns = 0
     unread_sns_count = 0
-
-sync_local_storage(export_save_json())
 
 st.markdown(f"""
 <div class="top-header-card">
@@ -1451,13 +1460,13 @@ if active_tab == "story":
     with log_box:
         for role, payload in st.session_state.logs:
             if role == "user":
-                msg_text = payload[1] if isinstance(payload, tuple) else payload
+                msg_text = payload[1] if isinstance(payload, (tuple, list)) else payload
                 st.markdown(
                     f'<div class="user-bubble-wrap"><div class="user-bubble">{html.escape(str(msg_text))}</div></div>',
                     unsafe_allow_html=True,
                 )
             else:
-                if isinstance(payload, tuple) and len(payload) == 2:
+                if isinstance(payload, (tuple, list)) and len(payload) == 2:
                     ev_d_str, body_html = payload
                     d_obj = date.fromisoformat(str(ev_d_str))
                     _, p_name = get_season_phase(d_obj)
@@ -1674,10 +1683,31 @@ elif active_tab == "cal":
 
 
 elif active_tab == "info":
-    st.markdown('<div class="light-card"><strong style="font-size:16px;">⚙️ 設定・登場人物</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="light-card"><strong style="font-size:16px;">⚙️ 設定・セーブ・登場人物</strong></div>', unsafe_allow_html=True)
 
     if st.button("⛶ 全画面表示を試す", use_container_width=True):
         request_fullscreen_js()
+
+    st.markdown('<div class="light-card"><strong>💾 JSONセーブ / ロード</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">現在の進行データをJSONファイルで保存・復元できます。</div></div>', unsafe_allow_html=True)
+    save_filename = f"rookie_sim_{name_disp}_turn{st.session_state.turn}.json"
+    st.download_button(
+        label="📥 セーブデータ（JSON）をダウンロード",
+        data=export_save_json(),
+        file_name=save_filename,
+        mime="application/json",
+        type="primary",
+        use_container_width=True,
+    )
+
+    uploaded_save = st.file_uploader("JSONファイルを読み込んで復元", type=["json"], key="settings_json_loader")
+    if uploaded_save is not None:
+        if st.button("📂 このJSONデータを復元する", use_container_width=True, key="btn_settings_load"):
+            raw_txt = uploaded_save.getvalue().decode("utf-8", errors="replace")
+            if import_save_json(raw_txt):
+                st.session_state.active_tab = "story"
+                st.rerun()
+            else:
+                st.error("JSONファイルの読み込みに失敗しました。")
 
     used_model = st.session_state.get("active_model", FALLBACK_MODELS[0])
     st.markdown(f"""
@@ -1690,20 +1720,10 @@ elif active_tab == "info":
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="light-card"><strong>🔄 やり直し・セーブ削除</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">やり直すと現在のデータ（自動保存含む）は消去されます。</div></div>', unsafe_allow_html=True)
-    c_r1, c_r2 = st.columns(2)
-    with c_r1:
-        if st.button("🔄 最初からやり直す", type="primary", use_container_width=True):
-            reset_session_for_new_game(target_phase="profile", clear_storage=True)
-            st.rerun()
-    with c_r2:
-        if st.button("🗑️ セーブ削除", use_container_width=True):
-            reset_session_for_new_game(
-                target_phase="profile",
-                clear_storage=True,
-                notice="保存データを削除し、新規作成画面に戻りました。",
-            )
-            st.rerun()
+    st.markdown('<div class="light-card"><strong>🔄 最初からやり直す</strong><div style="font-size:12px; color:#64748b; margin-top:2px;">新規作成画面に戻ります（必要なら先にJSONを保存してください）。</div></div>', unsafe_allow_html=True)
+    if st.button("🔄 最初からやり直す", use_container_width=True):
+        reset_session_for_new_game(target_phase="profile", notice="新規作成画面に戻りました。")
+        st.rerun()
 
     st.markdown('<div class="light-card"><strong>👥 登場人物</strong></div>', unsafe_allow_html=True)
     if not st.session_state.characters:
@@ -1721,6 +1741,7 @@ elif active_tab == "info":
     <div class="light-card">
         <strong>プロフィール詳細</strong>
         <div style="font-size:13px; color:#334155; margin-top:6px; line-height:1.7;">
+            所属球団：{html.escape(team_disp)}（{html.escape(team_meta_disp['last_rank'] if team_meta_disp else '')}）<br>
             出身地：{html.escape(birthplace_disp)}<br>
             出身・最高戦績：{html.escape(origin_disp)}（{html.escape(best_record_disp)}）<br>
             誕生日：{html.escape(bday_label_disp)}<br>
@@ -1742,5 +1763,5 @@ if st.session_state.phase == "end":
     st.header(f"{name_disp} 2027年ルーキーシーズン終了")
     st.write(f"最終日付：{format_date_jp(current_date_str)}（経過ターン：{st.session_state.turn} ターン）")
     if st.button("新しい選手で始める", use_container_width=True):
-        reset_session_for_new_game(target_phase="profile", clear_storage=True)
+        reset_session_for_new_game(target_phase="profile")
         st.rerun()
